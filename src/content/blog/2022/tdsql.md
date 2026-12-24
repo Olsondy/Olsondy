@@ -1,352 +1,98 @@
 ---
-title: TDSql部署手册
-categories: Devops
-comments: true
-keywords: td-sql
-tags: [database,td-sql]
-description: TDSql部署手册
+title: TDSQL 部署手册
+description: TDSQL 多节点集群部署步骤与 Ansible 配置记录
 pubDate: '2022-12-10T06:38:45.401Z'
 lastModDate: '2023-04-25T05:58:25.682Z'
+category: tech
+tags:
+  - database
+  - tdsql
 ---
 
-机器：
+## 节点规划
 
-- 主：
-  - 10.168.1.11
-- 从
-  - 10.168.1.12
-  - 10.168.1.13
-  - 10.168.1.14
+- 主节点：`<node1-ip>`（`mac1`）
+- 从节点：`<node2-ip>`（`mac2`）、`<node3-ip>`（`mac3`）、`<node4-ip>`（`mac4`）
+- 网卡：`ens33`
 
-网卡：
+## 所有节点基础准备（mac1 ~ mac4）
 
-- ens33
+1. 配置主机名与 `/etc/hosts` 映射：
 
-#### 10.168.1.11
+```bash
+hostnamectl set-hostname mac1 # 各节点分别设为 mac1 ~ mac4
+cat >> /etc/hosts << EOF
+<node1-ip> mac1
+<node2-ip> mac2
+<node3-ip> mac3
+<node4-ip> mac4
+EOF
+```
 
-1. 配置主机名
+2. 开启 NTP 时间同步并创建存储目录：
 
-   ```sh
-   hostname mac1
-   ```
+```bash
+yum -y -C install ntp
+# 主节点使用本地时钟（127.127.1.0 iburst），从节点指向 <node1-ip>
+systemctl restart ntpd.service
 
-2. 添加主机名IP映射
+mkdir -p /data /data1
+```
 
-   ```sh
-   cat >> /etc/hosts<< EOF
-   10.168.1.11 mac1
-   10.168.1.12 mac2
-   10.168.1.13 mac3
-   10.168.1.14 mac4
-   EOF
-   ```
+## 主节点初始化与 Ansible 配置（mac1）
 
-3. 开启时间同步
+1. 配置免密登录至各节点：
 
-   ```sh
-   yum -y -C install ntp
-   cat >> /etc/ntp.conf<< EOF
-   server 127.127.1.0 iburst
-   EOF
-   systemctl restart ntpd.service
-   ```
+```bash
+ssh-keygen -t rsa
+for ip in <node1-ip> <node2-ip> <node3-ip> <node4-ip>; do
+  ssh-copy-id -i /root/.ssh/id_rsa.pub "$ip"
+done
+```
 
-4. 规划存储目录
+2. 编写主机清单 `/root/tdsql_10.3.17.3.0/tdsql_install/tdsql_hosts`（按角色分别填入 `<node1-ip>` ~ `<node4-ip>`）。
 
-   ```sh
-   mkdir -p /data
-   mkdir -p /data1
-   ```
+3. 编写全局变量 `/root/tdsql_10.3.17.3.0/tdsql_install/group_vars/all`（关键凭证字段已脱敏）：
 
-5. 配置免密登录
+```yaml
+---
+tdsql_sche_netif: ens33
+tdsql_os_pass: <replace-with-os-password>
+tdsql_zk_rootdir: /tdsqlzk
+tdsql_zk_domain_name: tdsql_test_zk
+tdsql_zk_clientport: 2118
+tdsql_zk_serverport1: 2338
+tdsql_zk_serverport2: 2558
 
-   ```sh
-   ssh-keygen -t rsa
-   ```
+tdsql_metadb_ip: <node1-ip>
+tdsql_metadb_port: 15001
+tdsql_metadb_ip_bak: <node1-ip>
+tdsql_metadb_port_bak: 15001
+tdsql_metadb_user: <metadb-user>
+tdsql_metadb_password: <replace-with-metadb-password>
 
-   ```sh
-   ssh-copy-id -i /root/.ssh/id_rsa.pub 10.168.1.11
-   ```
+tdsql_hdfs_ssh: 22
+tdsql_hdfs_datadir: /data2/hdfs,/data3/hdfs,/data4/hdfs
+tdsql_kafka_logdir: /data2/kafka,/data3/kafka,/data4/kafka
+tdsql_consumer_netif: ens33
+tdsql_es7_mem: 4
+tdsql_es7_base_path: /data1/es
+tdsql_helper_cluster_name: tdsql
+tdsql_mc_netif: ens33
+update_tdsqlinstall_packet: mysqlagent
+```
 
-   ```sh
-   ssh-copy-id -i /root/.ssh/id_rsa.pub 10.168.1.12
-   ```
+## 安装与赤兔初始化
 
-   ```sh
-   ssh-copy-id -i /root/.ssh/id_rsa.pub 10.168.1.13
-   ```
+```bash
+cd /root/tdsql_10.3.17.3.0/tdsql_install/scripts
+source environment_set
+sh install_ansible.sh
 
-   ```sh
-   ssh-copy-id -i /root/.ssh/id_rsa.pub 10.168.1.14
-   ```
+cd /root/tdsql_10.3.17.3.0/tdsql_install
+ansible-playbook -i tdsql_hosts playbooks/tdsql_part1_site.yml
+```
 
-6. 修改配置文件
+完成后访问赤兔控制台：`http://<node1-ip>/tdsqlpcloud`。
 
-   ```sh
-   export LANG='en_US.UTF-8'
-   cat > /root/tdsql_10.3.17.3.0/tdsql_install/tdsql_hosts<< EOF
-   [tdsql_allmacforcheck]
-   tdsql_mac1 ansible_ssh_host=10.168.1.11
-   tdsql_mac2 ansible_ssh_host=10.168.1.12
-   tdsql_mac3 ansible_ssh_host=10.168.1.13
-   tdsql_mac4 ansible_ssh_host=10.168.1.14
-    
-   [tdsql_zk]
-   tdsql_zk1 ansible_ssh_host=10.168.1.11
-   tdsql_zk2 ansible_ssh_host=10.168.1.12
-   tdsql_zk3 ansible_ssh_host=10.168.1.13
-    
-   [tdsql_scheduler]
-   tdsql_scheduler1 ansible_ssh_host=10.168.1.12
-   tdsql_scheduler2 ansible_ssh_host=10.168.1.13
-    
-   [tdsql_oss]
-   tdsql_oss1 ansible_ssh_host=10.168.1.12
-   tdsql_oss2 ansible_ssh_host=10.168.1.13
-    
-   [tdsql_chitu]
-   tdsql_chitu1 ansible_ssh_host=10.168.1.12
-   tdsql_chitu2 ansible_ssh_host=10.168.1.13
-    
-   [tdsql_monitor]
-   tdsql_monitor1 ansible_ssh_host=10.168.1.12
-   tdsql_monitor2 ansible_ssh_host=10.168.1.13
-    
-   [tdsql_db]
-   tdsql_db1 ansible_ssh_host=10.168.1.11
-   tdsql_db2 ansible_ssh_host=10.168.1.12
-   tdsql_db3 ansible_ssh_host=10.168.1.13
-    
-   [tdsql_proxy]
-   tdsql_proxy1 ansible_ssh_host=10.168.1.11
-   tdsql_proxy2 ansible_ssh_host=10.168.1.12
-   tdsql_proxy3 ansible_ssh_host=10.168.1.13
-    
-   [tdsql_hdfs]
-   tdsql_hdfs1 ansible_ssh_host=10.168.1.11
-    
-   [tdsql_lvs]
-   tdsql_lvs1 ansible_ssh_host=10.168.1.12
-   tdsql_lvs2 ansible_ssh_host=10.168.1.13
-    
-   [tdsql_kafka]
-   tdsql_kafka1 ansible_ssh_host=10.168.1.11
-   tdsql_kafka2 ansible_ssh_host=10.168.1.12
-   tdsql_kafka3 ansible_ssh_host=10.168.1.13
-    
-   [tdsql_consumer]
-   tdsql_consumer1 ansible_ssh_host=10.168.1.11
-    
-   [tdsql_es]
-   tdsql_es1 ansible_ssh_host=10.168.1.11
-    
-   [tdsql_mc]
-   tdsql_mc1 ansible_ssh_host=1.1.1.1
-   tdsql_mc2 ansible_ssh_host=1.1.1.1
-   tdsql_mc3 ansible_ssh_host=1.1.1.1
-    
-   [tdsql_newdb]
-   tdsql_newdb1 ansible_ssh_host=1.1.1.1
-   tdsql_newdb2 ansible_ssh_host=2.2.2.2
-   tdsql_newdb3 ansible_ssh_host=3.3.3.3
-    
-   [tdsql_ansible_test]
-   tdsql_ansible_test1 ansible_ssh_host=1.1.1.1
-   tdsql_ansible_test2 ansible_ssh_host=2.2.2.2
-   tdsql_ansible_test3 ansible_ssh_host=3.3.3.3
-   EOF
-   cat > /root/tdsql_10.3.17.3.0/tdsql_install/group_vars/all<< EOF
-   ---
-   # scheduler,oss机器网卡
-   tdsql_sche_netif: ens33
-   
-   # 操作系统账号tdsql的明文密码
-   # 如果有规划要部署两个集群做DCN同步, 则这两个集群的tdsql密码要一致
-   tdsql_os_pass: a+complex+password
-   
-   # tdsql在zk上的根路径, 保持默认不允许修改
-   tdsql_zk_rootdir: /tdsqlzk
-   
-   # zk机器的域名配置, 会写入各配置文件, 并将域名配置到/etc/hosts中
-   # 正式环境必须用机房或者地区的关键字, 有意义的关键字来命名
-   # 如果部署多套TDSQL集群, 则名字需要唯一
-   # 例如: 深圳机房zk的域名可以定义为tdsql_sz_zk
-   tdsql_zk_domain_name: tdsql_test_zk
-   
-   # zk端口配置, 保持默认不要改,如果是自建的zk, 则和已有zk端口保持一致
-   tdsql_zk_clientport: 2118
-   tdsql_zk_serverport1: 2338
-   tdsql_zk_serverport2: 2558
-   
-   
-   # 赤兔监控库配置, 赤兔初始化完成后需要将监控库信息在这里更新
-   tdsql_metadb_ip: 10.168.1.11
-   tdsql_metadb_port: 15001
-   tdsql_metadb_ip_bak: 10.168.1.11
-   tdsql_metadb_port_bak: 15001
-   tdsql_metadb_user: hanlon
-   tdsql_metadb_password: 123456
-   
-   
-   # hdfs机器的ssh端口
-   tdsql_hdfs_ssh: 22
-   
-   # hdfs数据目录, 正式环境要求mount挂载比较大的数据盘
-   tdsql_hdfs_datadir: /data2/hdfs,/data3/hdfs,/data4/hdfs
-   
-   
-   # kafka日志目录，正式环境要求mount挂载比较大的数据盘
-   tdsql_kafka_logdir: /data2/kafka,/data3/kafka,/data4/kafka
-   
-   # 多源同步消费服务的机器网卡
-   tdsql_consumer_netif: ens33
-   
-   
-   # es7配置
-   tdsql_es7_mem: 4
-   tdsql_es7_base_path: /data1/es
-   tdsql_helper_cluster_name: tdsql
-   
-   
-   # 一致性读MC机器的网卡, 需要安装MC时配置
-   tdsql_mc_netif: ens33
-   
-   
-   update_tdsqlinstall_packet: mysqlagent
-   EOF
-   ```
-
-7. 安装ansible
-
-   ```sh
-   mv /root/init_env_packet.sh /root/tdsql_10.3.17.3.0/tdsql_install/roles/tdsql_beginning/files/shell_scripts/init_env_packet.sh
-   cd /root/tdsql_10.3.17.3.0/tdsql_install/scripts
-   source environment_set
-   sh install_ansible.sh
-   ```
-
-8. TDSQL安装
-
-   ```sh
-   cd /root/tdsql_10.3.17.3.0/tdsql_install
-   ansible-playbook -i tdsql_hosts playbooks/tdsql_part1_site.yml
-   ```
-
-9. 赤兔初始化
-
-   1. 访问地址：http://10.168.1.11/tdsqlpcloud
-
-#### 10.168.1.12
-
-1. 配置主机名
-
-   ```sh
-   hostname mac2
-   ```
-
-2. 添加主机名IP映射
-
-   ```sh
-   cat >> /etc/hosts<< EOF
-   10.168.1.11 mac1
-   10.168.1.12 mac2
-   10.168.1.13 mac3
-   10.168.1.14 mac4
-   EOF
-   ```
-
-3. 开启时间同步
-
-   ```sh
-   yum -y -C install ntp
-   cat >> /etc/ntp.conf<< EOF
-   server 10.168.1.11
-   restrict 10.168.1.11 mask 255.255.255.0 nomodify notrap
-   EOF
-   systemctl restart ntpd.service
-   ```
-
-4. 规划存储目录
-
-   ```sh
-   mkdir -p /data
-   mkdir -p /data1
-   ```
-
-#### 10.168.1.13
-
-1. 配置主机名
-
-   ```sh
-   hostname mac3
-   ```
-
-2. 添加主机名IP映射
-
-   ```sh
-   cat >> /etc/hosts<< EOF
-   10.168.1.11 mac1
-   10.168.1.12 mac2
-   10.168.1.13 mac3
-   10.168.1.14 mac4
-   EOF
-   ```
-
-3. 开启时间同步
-
-   ```sh
-   yum -y -C install ntp
-   cat >> /etc/ntp.conf<< EOF
-   server 10.168.1.11
-   restrict 10.168.1.11 mask 255.255.255.0 nomodify notrap
-   EOF
-   systemctl restart ntpd.service
-   ```
-
-4. 规划存储目录
-
-   ```sh
-   mkdir -p /data
-   mkdir -p /data1
-   ```
-
-#### 10.168.1.14
-
-1. 配置主机名
-
-   ```sh
-   hostname mac4
-   ```
-
-2. 添加主机名IP映射
-
-   ```sh
-   cat >> /etc/hosts<< EOF
-   10.168.1.11 mac1
-   10.168.1.12 mac2
-   10.168.1.13 mac3
-   10.168.1.14 mac4
-   EOF
-   ```
-
-3. 开启时间同步
-
-   ```sh
-   yum -y -C install ntp
-   cat >> /etc/ntp.conf<< EOF
-   server 10.168.1.11
-   restrict 10.168.1.11 mask 255.255.255.0 nomodify notrap
-   EOF
-   systemctl restart ntpd.service
-   ```
-
-4. 规划存储目录
-
-   ```sh
-   mkdir -p /data
-   mkdir -p /data1
-   ```
-
-   
-
-> 参考文档：https://blog.csdn.net/maibaizhou/article/details/124509511
+> 参考文档：[CSDN 原文参考](https://blog.csdn.net/maibaizhou/article/details/124509511)

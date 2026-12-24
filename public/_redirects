@@ -1,3 +1,12 @@
 /articles/:year/:month/:day/:slug /post/:year/:slug 301!
 /categories/:slug /post/category/:slug 301!
 /tags/* /post 301!
+/post/2021/ideafast /shorts/ideafast 301!
+/post/2022/run-jar /shorts/run-jar 301!
+/post/2023/docker-usage /shorts/docker-usage 301!
+/post/2023/git-revert /shorts/git-revert 301!
+/post/2023/jvm /shorts/jvm 301!
+/post/2023/merge-pdf /shorts/merge-pdf 301!
+/post/2023/replay-attack /shorts/replay-attack 301!
+/post/2025/nginx /shorts/nginx 301!
+/post/2025/prompt /shorts/prompt 301!

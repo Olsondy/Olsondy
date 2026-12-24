@@ -1,57 +1,42 @@
 ---
-title: 前后端开发规范
-categories: Develop
-comments: true
-keywords: java, javascript
-tags: [coding, java, javascript]
-description: 前后端开发规范(内部)
-pubDate: 2023-5-10T16:00:31.050Z
-lastModDate: 2023-09-25T06:00:01.081Z
+title: 团队前后端开发与 Git 提交规范
+description: 团队内部 Git 分支协作原则与约定式提交信息格式说明。
+pubDate: '2023-05-10T16:00:31.050Z'
+lastModDate: '2023-09-25T06:00:01.081Z'
+category: tech
+tags:
+  - git
+  - coding
 ---
 
-# 前后端开发规范指南
-
 ## Git 提交规范
-遵循标准的git flow原则, 具体如图所示
 
-- 分支开发规范
-- 提交规范
-> `git commit` 杜绝无意义的提交，方便追踪代码
+团队代码协作遵循标准的 Git Flow 分支管理原则。规范化的 `git commit` 记录可以杜绝无意义的提交说明，方便后续代码审查、问题回溯与变更日志整理。
 
-```shell
-# 提交格式：
+### 提交信息格式
+
+提交信息采用「类型 + 可选作用域 + 描述」的结构，必要时补充正文与脚注：
+
+```text
 <类型>[可选的作用域]: <描述>
 
 [可选的正文]
 
 [可选的脚注]
 ```
-> 提交注释一览
 
-|类型|描述|
-|:-:|:-|
-|feat|新特性、新功能|
-|fix|修改bug|
-|ci|持续集成修改|
-|docs|文档修改|
-|style|代码风格或格式修改|
-|refactor|重构代码|
-|perf|性能优化等|
-|test|测试用例|
-|build|编译构建工具改动|
-|revert|回滚代码版本|
-|chore|其他修改：比如改变构建过程或辅助工具的变动，增加依赖库等|
+### 提交类型说明
 
-
-## Java 开发指南
-
-### 开发规范
-
-### 安全规范
-
-
-## Javascript 开发指南
-
-### vue 开发规范指南
-
-### 安全规范
+| 类型 | 描述 |
+| :-: | :- |
+| `feat` | 新特性、新功能 |
+| `fix` | 修复 Bug |
+| `ci` | 持续集成配置修改 |
+| `docs` | 文档修改 |
+| `style` | 代码风格或格式修改 |
+| `refactor` | 代码重构 |
+| `perf` | 性能优化等 |
+| `test` | 测试用例相关改动 |
+| `build` | 编译构建工具改动 |
+| `revert` | 回滚代码版本 |
+| `chore` | 其他修改，如构建过程、辅助工具或依赖库变动 |

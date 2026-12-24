@@ -1,141 +1,109 @@
 ---
-title: 国产麒麟(Sword)操作系统安装docker
-categories: Devops
-comments: true
-keywords: kylin
-tags: [system,kylin]
-description: 国产麒麟(Sword)操作系统的使用
+title: 国产麒麟 Sword 系统安装 Docker 记录
+description: 国产麒麟（Kylinos-server 兆芯版）系统离线/在线安装 Docker 与常用运维命令记录
 pubDate: '2022-11-08T05:36:29.557Z'
 lastModDate: '2022-11-15T10:19:11.496Z'
+category: tech
+tags:
+  - linux
+  - kylin
+  - docker
 ---
 
-# Kylinos-server (Sword)  Deploy
+## 环境说明
 
-> kylinos-server(兆芯版) for Ubuntu 64
+- 系统版本：Kylinos-server（兆芯版）for Ubuntu 64
+- 登录账号：`<username>/<password>`（已脱敏）
 
-## Login account
-- root/Olsond@1qaz
+确认系统版本与架构：
 
-## Checked OS
-
-```bash 
-  $ cat /etc/kylin-release
-
-  $ uname -p
-```
-
-## View docker stable website 
-[Docker list](https://download.docker.com/linux/static/stable)
-
-## Install
--  Docker install url
 ```bash
-  $ wget https://download.docker.com/linux/static/stable/x86_64/docker-20.10.9.tgz 
-  ``` 
-*noted: if using offline installation, ignore the above install steps*
-
-
-## Setting docker
-``` bash
-$ tar -zxvf docker-20.10.9.tgz
-
-$ mv docker/* /usr/bin
-```
-- Create docker.service conf
-```
-$ vi /usr/lib/systemd/system/docker.service
+cat /etc/kylin-release
+uname -p
 ```
 
-- Parse the fllowing
-``` bash
-  [Unit]
-  Description=Docker Application Container Engine
-  Documentation=https://docs.docker.com
-  After=network-online.target firewalld.service
-  Wants=network-online.target
-  [Service]
-  Type=notify
-  ExecStart=/usr/bin/dockerd
-  ExecReload=/bin/kill -s HUP $MAINPID
-  LimitNOFILE=infinity
-  LimitNPROC=infinity
-  TimeoutStartSec=0
-  Delegate=yes
-  KillMode=process
-  Restart=on-failure
-  StartLimitBurst=3
-  StartLimitInterval=60s
-  [Install]
-  WantedBy=multi-user.target
-```
+## 安装 Docker
 
-- Permission
-``` bash
-$ chmod +x /usr/lib/systemd/system/docker.service
-```
+若可联网，可从 [Docker 静态二进制列表](https://download.docker.com/linux/static/stable) 下载对应版本（离线环境可跳过下载步骤，直接上传压缩包）：
 
-- Setting mirros
 ```bash
-$ sudo mkdir -p /etc/docker
-$ sudo tee /etc/docker/daemon.json <<-'EOF'
+wget https://download.docker.com/linux/static/stable/x86_64/docker-20.10.9.tgz
+tar -zxvf docker-20.10.9.tgz
+mv docker/* /usr/bin
+```
+
+## 注册 systemd 服务
+
+创建 `/usr/lib/systemd/system/docker.service`：
+
+```ini
+[Unit]
+Description=Docker Application Container Engine
+Documentation=https://docs.docker.com
+After=network-online.target firewalld.service
+Wants=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/dockerd
+ExecReload=/bin/kill -s HUP $MAINPID
+LimitNOFILE=infinity
+LimitNPROC=infinity
+TimeoutStartSec=0
+Delegate=yes
+KillMode=process
+Restart=on-failure
+StartLimitBurst=3
+StartLimitInterval=60s
+
+[Install]
+WantedBy=multi-user.target
+```
+
+赋予执行权限并配置镜像加速（注意：部分早期公共镜像源现已停服，实际使用需替换为当前可用源）：
+
+```bash
+chmod +x /usr/lib/systemd/system/docker.service
+sudo mkdir -p /etc/docker
+sudo tee /etc/docker/daemon.json <<-'EOF'
 {
   "registry-mirrors": [
-    "http://f1361db2.m.daocloud.io",
-    "https://7bnhbpem.mirror.aliyuncs.com",
-    "https://registry.docker-cn.com",
-    "http://hub-mirror.c.163.com",
-    "https://docker.mirrors.ustc.edu.cn",
-    "https://mirror.ccs.tencentyun.com",
-    "https://ung2thfc.mirror.aliyuncs.com",
-    "https://reg-mirror.qiniu.com"
-   ]
+    "<your-registry-mirror>"
+  ]
 }
 EOF
 ```
 
-- Setting friewall forward
+## 防火墙与启动
+
+开启转发并启动 Docker 服务：
+
 ```bash
-$ firewall-cmd --query-masquerade
-$ sysctl -p
-$ vi /etc/sysctl.conf
-$ firewall-cmd --add-masquerade --permanent
-$ firewall-cmd --permanent --add-port=22/tcp
-$ firewall --reload
+firewall-cmd --query-masquerade
+firewall-cmd --add-masquerade --permanent
+firewall-cmd --permanent --add-port=22/tcp
+firewall-cmd --reload
+
+sudo systemctl daemon-reload
+sudo systemctl start docker
+sudo systemctl enable docker.service
 ```
 
-- Docker Start 
+## 常用运维命令
+
 ```bash
-$ sudo systemctl daemon-reload
-$ sudo systemctl start docker
-$ sudo systemctl enable docker.service
-$ sudo systemctl restart docker
+# 创建自定义桥接网桥（示例网段）
+docker network create --driver bridge --subnet 172.18.0.0/24 --gateway 172.18.0.1 poc_net
+
+# 导入、运行与进入容器
+docker load --input <image-name.tar>
+docker run --name <container-name> -itd <image-id|repo:tag>
+docker exec -it <container-name> /bin/bash
+
+# 镜像打标与容器清理
+docker tag <image-id> <repo:tag>
+docker stop $(docker ps -a -q)
+docker container prune
+docker rmi -f <image-id|repo:tag>
+docker logs --since 30m <container-id>
 ```
-- Docker operation commands
-```bash
-$ touch ~/.vimrc && vi ~/.vimrc
-:set encoding=utf-8
-
-$ docker network create --driver bridge --subnet 172.18.0.1/24 --gateway 172.18.0.1 poc_net
-
-$ docker load --input [imageName.tar]
-
-$ docker run --name [containerId] -itd [imagaeId|repository:tag]
-
-# In container
-$ docker exec -it [containerId] /bin/bash
-
-$ docker tag [imageId] [reposity:tag]
-
-# delate container if container status exit
-$ docker stop $(docker ps -a -q)
-
-$ docker container prune
-
-# delate images
-$ docker rmi -f [imageId|repository:tag]
-
-# container logs
-$ docker logs --since 30m 62db69ff44b9
-```
-
-

@@ -1,148 +1,145 @@
 ---
-title: 微信小程序开发脚手架 (by uniapp)
-categories: Develop
-comments: true
-keywords: vuejs, typescript, uniapp
-tags:
-  - uniapp
-  - typescript
-  - vue3
-  - vite3
-  - myproject
-description: uniapp cli 小程序脚手架
+title: 基于 uni-app CLI 的微信小程序脚手架实践
+description: 基于 uni-app CLI、Vue 3、Vite 与 UnoCSS 搭建微信小程序脚手架的目录规范、页面布局约定及常见样式兼容性要点。
 pubDate: '2024-01-02T10:00:31.050Z'
-lastModDate: 2025-12-25T10:17:01.081Z
+lastModDate: '2025-12-25T10:17:01.081Z'
+category: tech
+tags:
+  - uni-app
+  - wechat-miniprogram
+  - vue3
+  - typescript
+  - vite
 ---
 
-# 微信小程序开发脚手架 (by uniapp)
+开发微信小程序时，如果既想沿用 **Vue 3 + Vite + TypeScript** 的现代前端工程化体验，又希望通过 CLI 脱离对特定 IDE 的强绑定，用 **uni-app CLI** 搭一套约定清晰的脚手架会省心不少。
 
-## Intro
+这篇文章整理了我在实际项目中沉淀的一套微信小程序脚手架方案，涵盖技术栈选型、目录划分、页面与布局约定，以及小程序开发过程中容易踩到的样式与运行时注意点。
 
-- **Nodejs version 20+ **
-## Features
+## 技术栈与核心特性
 
-- 📱[Uniapp Cli](https://uniapp.dcloud.net.cn/) - Cross-platform
-- ⚡️ [Vue 3](https://github.com/vuejs/core), [Vite](https://github.com/vitejs/vite), [pnpm](https://pnpm.io/), [ESBuild](https://github.com/evanw/esbuild) - born with fastness
+整套脚手架要求 **Node.js 20+** 环境，核心技术组合如下：
 
-- 🗂 [File based routing](./src/pages)
+- **跨端框架**：[uni-app CLI](https://uniapp.dcloud.net.cn/)，命令行驱动构建，便于集成到常规前端工作流
+- **核心生态**：[Vue 3](https://github.com/vuejs/core)（采用 [`<script setup>`](https://github.com/vuejs/rfcs/pull/227) 语法）、[Vite](https://github.com/vitejs/vite)、[pnpm](https://pnpm.io/) 与 [esbuild](https://github.com/evanw/esbuild)
+- **工程约定**：基于 `src/pages` 的文件路由、`src/components` 组件自动导入以及 `src/layouts` 统一布局系统
+- **样式与图标**：[UnoCSS](https://github.com/antfu/unocss) 按需原子化 CSS 引擎，配合 [preset-icons](https://github.com/antfu/unocss/tree/main/packages/preset-icons) 使用纯 CSS 图标集
+- **代码质量**：[TypeScript](https://www.typescriptlang.org/) 搭配 [ESLint](https://eslint.org/) 约束类型与规范
 
-- 📦 [Components auto importing](./src/components)
+## 项目目录结构
 
-- 📑 [Layout System](./src/layouts)
+目录按职责拆分，入口配置集中在项目根目录，业务模块统一收口在 `src/` 下：
 
-- 🎨 [UnoCSS](https://github.com/antfu/unocss) - The instant on-demand atomic CSS engine.
-
-- 😃 Use icons from any icon sets in [Pure CSS](https://github.com/antfu/unocss/tree/main/packages/preset-icons)
-
-- 🔥 Use the [new `<script setup>` style](https://github.com/vuejs/rfcs/pull/227)
-
-- 🦾 [TypeScript](https://www.typescriptlang.org/) & [ESLint](https://eslint.org/) - Code Quality
-
-## Construct
-
-```txt
-...
-| - src
-    |- api            // 和后端交互的接口统一定义
-    |- compontents    // 组件模块
-      |- states       // 公用状态组件
-      |- ui           // 公用UI组件
-      |- view         // pages页面相关的模块
-    |- composables    // 组合函数
-    |- http           // 请求封装
-    |- layouts        // 布局方案
-    |- locale         // 国际化资源
-    |- pages          // 页面定义文件
-    |- static         // 静态资源
-    |- store          // 应用缓存
-    |- style          // 自定义样式
-    |- uni_modules    // uniapp-plugins
-    |- App.vue        // 启动页
-    |- main.ts        // 主入口ts
-    |- types.ts       // 类型定义
-- eslint.config.mjs   // 开发规范
-- manifest.config.ts  // uniapp应用运行打包相关配置
-- packages.json       // 包管理
-- pages.config.ts     // 页面配置文件
-- unocss.config.ts    // unocss配置
-- vite.config.ts      // vite构建工具配置
-
-...
+```text
+├── src
+│   ├── api             # 后端交互接口统一定义
+│   ├── components      # 组件模块
+│   │   ├── states      # 公共状态组件
+│   │   ├── ui          # 公共 UI 组件
+│   │   └── view        # pages 页面相关子模块
+│   ├── composables     # 组合式函数
+│   ├── http            # 请求封装
+│   ├── layouts         # 页面布局方案
+│   ├── locale          # 国际化资源
+│   ├── pages           # 页面定义文件
+│   ├── static          # 静态资源
+│   ├── store           # 应用状态与缓存
+│   ├── style           # 自定义样式
+│   ├── uni_modules     # uni-app 插件目录
+│   ├── App.vue         # 应用入口与生命周期
+│   ├── main.ts         # 主入口 TypeScript
+│   └── types.ts        # 全局类型定义
+├── eslint.config.mjs   # 代码规范配置
+├── manifest.config.ts  # uni-app 运行与打包配置
+├── package.json        # 依赖与脚本管理
+├── pages.config.ts     # 页面路由配置
+├── unocss.config.ts    # UnoCSS 配置
+└── vite.config.ts      # Vite 构建配置
 ```
 
-## Quick start
+## 环境准备与常用命令
+
+如果本地尚未安装 `pnpm`，可以先全局安装：
 
 ```bash
 npm install -g pnpm
-# not npm for POSIX platforms
+# 或在 POSIX 环境下通过官方脚本安装
 curl -fsSL https://get.pnpm.io/install.sh | sh -
 ```
-## Install & Running
 
-``` bash
-# add packages
+如果使用 WebStorm 开发，建议在 `Settings > Plugins` 中搜索安装 **UnoCSS** 与 **Uniapp-Tool** 插件以获得原子类和页面提示。
+
+进入项目目录后，安装依赖并按目标端运行对应命令：
+
+```bash
+# 安装依赖
 pnpm install
 
-# preview h5+
+# H5 本地预览
 pnpm run dev:h5
 
-# development weixin
+# 微信小程序开发模式
 pnpm run dev:mp-weixin
 
-# production weixin
+# 微信小程序生产构建
 pnpm run build:mp-weixin
 ```
 
-### Develop
+## 页面、布局与路由约定
 
-> 保姆级开发流程
-- 使用webstorm开发工具, 需要安装相关插件, 以提高开发效率. 打开 `Settings > Plugins`,搜索 `Unocss Uniapp-Tool`
-- 开始安装依赖 ([Quick start](##Quick start)), 已安装可以忽略此步骤
-> **当前已设置好小程序主页面框架, 页面主题样式、底部头部导航、背景**
+脚手架已内置小程序主页面框架，包含页面主题样式、底部与顶部导航以及全局背景。新增业务页面时遵循以下约定即可保持整体一致。
 
-### 开始开发一个页面
+### 页面注册与命名规范
 
-#### 页面定义
-- 在`src/pages`文件夹中新建.vue文件, 参考下方命名方式
-- 打开`pages.config.ts`, 配置好你的页面路径参数, 如下
-```vue
- {
-  path: 'pages/qa', // 访问路径 (约定好的目录)
-  type: 'page'     // 类型是页面
+在 `src/pages` 目录下新建 `.vue` 页面文件，然后在 `pages.config.ts` 中注册访问路径：
+
+```typescript
+{
+  path: 'pages/qa', // 与约定目录对应的访问路径
+  type: 'page',
 }
 ```
-#### 文件命名方式
-- `src/pages`文件夹中的文件统一小写开头命名, 跟path相对应, 符合resful风格
-- `component`文件夹页面需使用的相关组件, 大写开头驼峰命名方式
-- `.ts`后缀,小写开头驼峰命名方式
 
-#### 布局
-  ```vue
-  <!--  uni-pages 布局参数 -->
-    <route lang="json">
-      {}
-    </route>
-  ```
-- 由pages和route动态执行加载
-- 页面组件加载顺序: layout -> pages - component
-- 参考`index`入口页面的加载顺序
-  - `/layout/main.vue -> /pages/index.vue -> /frame/Entry.vue- >/frame/sidebar/index.vue`
-- 当前配置了俩种布局 `default` 和 `main`, 默认route块为空, 则使用default布局, 布局样例参考 `/pages/qa.vue、/pages/access.vue、/pages/index`
+文件命名统一采用以下风格：
 
-> 以下是布局中可能使用的代码 (仅参考)
-- 每个页面的可见高度在不同设备不一致, 动态获取可见高度来指定页面的高度
+- `src/pages` 中的页面文件以**小写字母开头**，与路由 `path` 保持对应，风格贴近 RESTful。
+- `src/components` 中的组件文件使用**大驼峰（PascalCase）**命名。
+- 普通 `.ts` 模块使用**小驼峰（camelCase）**命名。
+
+### 布局加载与导航栏适配
+
+页面通过 `<route lang="json">` 块声明布局参数，框架会按 **layout → page → component** 的顺序动态加载（例如入口页的加载链为 `/layout/main.vue -> /pages/index.vue -> /frame/Entry.vue -> /frame/sidebar/index.vue`）：
+
 ```vue
-const windowHeight = ref(uni.getWindowInfo().windowHeight)
-<view :style="{height: `${windowHeight}px`}"></view>
+<!-- uni-pages 布局参数，留空时默认使用 default 布局 -->
+<route lang="json">
+{}
+</route>
 ```
-- 单文件组件中, 需要统一每个页面的风格(如顶部导航, 滚动样式等), 这里的统一是为了符合小程序和多端的一致性,并不影响实际逻辑代码
+
+项目内置 `default` 和 `main` 两套布局（可参考 `/pages/qa.vue`、`/pages/access.vue`、`/pages/index.vue`）。在自定义布局或单页适配时，常见有两处尺寸处理：
+
+1. **动态适配不同机型的可视高度**：
+
+```vue
+<script setup lang="ts">
+const windowHeight = ref(uni.getWindowInfo().windowHeight)
+</script>
+
+<template>
+  <view :style="{ height: `${windowHeight}px` }" />
+</template>
+```
+
+2. **对齐微信小程序右上角胶囊菜单栏**（后续已封装成通用顶部导航组件，可按参数动态控制显示，参考 `/pages/qa.vue`）：
+
 ```typescript
-const navBarTop = ref(30) // 内边距高度，单位px
-const navBarHeight = ref(70) // navbar的高度，单位px
+const navBarTop = ref(30) // 顶部内边距高度（px）
+const navBarHeight = ref(70) // 导航栏高度（px）
 
 onMounted(() => {
   // #ifdef MP-WEIXIN
-  // 编译成小程序需要页面顶部和微信小程序菜单栏对齐
+  // 编译到微信小程序时与胶囊按钮位置对齐
   const menuButtonInfo = uni.getMenuButtonBoundingClientRect()
   navBarTop.value = menuButtonInfo.top
   navBarHeight.value = menuButtonInfo.height
@@ -150,64 +147,61 @@ onMounted(() => {
 })
 ```
 
-##### (202.09.23 更新)
-> ** 注意:~~通常在小程序里,页面都需要顶部导航组件~~  现已经封装成组件,根据参数动态显示顶部导航, 使用样例参考 `/pages/qa.vue`
+### 页面跳转与国际化
 
-#### 页面跳转常用几种方式
-- `uni.relanuch({ url: '/pages/xxx'})` 重新加载一个页面, ~~不可回退~~(不可回退仅app效果, 小程序无效 )
-- `uni.navigateTo({ url: '/pages/xxx'})` 路由到一个新页面, 可以回退
+日常页面路由主要使用两种方式：
 
-#### 国际化
-- 国际化资源目录, 请参考文档中的目录结构介绍
-- 使用案例
-```vue
-/*ts中使用*/
+- `uni.reLaunch({ url: '/pages/xxx' })`：关闭其他页面并重新加载目标页（需要注意，禁止回退在 App 端与小程序端表现存在差异，小程序环境并不会完全屏蔽返回首页入口）。
+- `uni.navigateTo({ url: '/pages/xxx' })`：保留当前页面并跳转到新页面，支持返回上一页。
+
+国际化资源放在 `src/locale` 下，脚本和模板中的调用方式如下：
+
+```typescript
+// 在 TypeScript 中使用
 import { useI18n } from 'vue-i18n'
+
 const { t } = useI18n()
-
 const text: string = t('translate.key')
-
-// template中使用
-<!--正常使用-->
-<label>
-{{ $t('translate.key') }}
-</label>
-
-<!-- 带参数的用法 -->
-<label>
-{{ $t('translate.key',[params...]) }}
-</label>
 ```
 
-### 注意点:
-- 组件生命周期函数, 参考uniapp文档: [vue3页面及组件生命周期](https://zh.uniapp.dcloud.io/tutorial/page.html#vue3-lifecycle-flow)
-- 使用图标时, 如需动态加载图标库, 需要先定义. 参考 `unocss-icon.ts`,  see: https://github.com/unocss/unocss/issues/829
-- 默认 font-size 为 16px，即 1rem = 16px，也就是说 Unocss 的1单位换算成 px 就是 4px , e.g: `[w-1] = 0.25rem = 4px`
-- setup 语法糖的问题, @vue/runtime-core 和 vue的区别
-  - 俩者import的写法不一一样, runtime:`import { ref } from 'vue@runtime-core'`  vue: `import { ref } from 'vue'`
-  - runtime-core适用开发一个自定义的 Vue 生态工具或库, 否则适用vue即可
-
-- 背景图不支持本地图片, 使用网络图片, 用云存储或者自建静态服务器cdn
-
-### 样式兼容性
-- 小程序不能使用伪类的样式, 此问题是小程序的和uniapp 无关
-- 设置小程序局部样式穿透, 原始情况是父子组件样式是隔离的, 每个组件只受自己的wxss文件的影响, 设置穿透后, 父组件指定样式可以影响子组件
 ```vue
-<!-- 允许样式穿透 -->
+<!-- 在模板中使用 -->
+<template>
+  <label>{{ $t('translate.key') }}</label>
+  <!-- 带参数占位 -->
+  <label>{{ $t('translate.key', [params]) }}</label>
+</template>
+```
+
+## 小程序开发与样式兼容性注意
+
+在把 Vue 3 + UnoCSS 习惯带进微信小程序时，下面几个细节最容易出错：
+
+- **生命周期差异**：页面与组件的钩子执行顺序与纯 Web Vue 项目不同，建议随时对照 [uni-app Vue 3 页面及组件生命周期文档](https://zh.uniapp.dcloud.io/tutorial/page.html#vue3-lifecycle-flow)。
+- **UnoCSS 动态图标与单位换算**：需要动态拼接图标类名时，务必先在 `unocss-icon.ts` 中显式声明（原因见 [unocss#829](https://github.com/unocss/unocss/issues/829)）。此外默认根字体大小为 `16px`（`1rem = 16px`），因此 UnoCSS 的 `1` 个尺寸单位换算为 `4px`（例如 `w-1` 等于 `0.25rem`，即 `4px`）。
+- **导入来源注意**：在 `<script setup>` 中常规业务代码直接从 `vue` 导入（`import { ref } from 'vue'`），不要误写成 `@vue/runtime-core`——后者仅用于开发自定义 Vue 生态工具或渲染器。
+- **背景图限制**：小程序样式中的背景图不支持直接引用本地图片，应使用网络地址（对象存储或静态 CDN）。
+- **伪类与事件绑定**：小程序原生不支持部分 CSS 伪类样式（属于平台限制，与 uni-app 本身无关）；另外无论是 Vue 事件还是自定义事件，尽量避免直接挂在自定义子组件标签上触发异常。
+- **样式穿透配置**：默认情况下父子组件样式隔离，各自仅受自身 WXSS 影响。若需要父组件样式影响子组件，在子组件中开启 `styleIsolation: 'shared'`：
+
+```vue
 <script lang="ts">
 export default {
   options: { styleIsolation: 'shared' },
 }
 </script>
 ```
-- 不管是vue事件还是自定义事件请尽量不要设置在子组件名字标签上\, 
 
-## 开发参考
-- [基于京东的ui库:wot-ui](https://wot-design-uni.cn/)
-- [unocss规则参考](https://unocss.dev/interactive/)
-- [unocss运行演示](https://unocss.antfu.me/play/)
-- [tailwind样式参考库](https://tailwindcss.com/)
-- [字体图标库](https://icones.js.org/collection/carbon?s=home&icon=carbon:home)
-- [正则库](https://regex101.com/)
-- [webstorm插件不生效的问题](https://youtrack.jetbrains.com/issue/WEB-67807/Vue-Language-Service-always-terminated-even-after-restarting-it)
-- [Web开发手册](https://developer.mozilla.org/zh-CN/docs/Web)
+## 常用开发参考
+
+- [Wot Design Uni（基于京东风格的 uni-app UI 库）](https://wot-design-uni.cn/)
+- [UnoCSS 规则交互式查询](https://unocss.dev/interactive/) 与 [UnoCSS Playground](https://unocss.antfu.me/play/)
+- [Tailwind CSS 样式文档](https://tailwindcss.com/)
+- [Icônes 图标库（Carbon 图标集）](https://icones.js.org/collection/carbon?s=home&icon=carbon:home)
+- [Regex101 正则测试](https://regex101.com/)
+- [WebStorm Vue Language Service 异常追踪（WEB-67807）](https://youtrack.jetbrains.com/issue/WEB-67807/Vue-Language-Service-always-terminated-even-after-restarting-it)
+- [MDN Web 开发手册](https://developer.mozilla.org/zh-CN/docs/Web)
+
+## 小结
+
+用 **uni-app CLI + Vue 3 + UnoCSS** 搭起脚手架后，微信小程序的开发体验已经非常接近常规现代前端工程；真正需要持续留意的，主要是小程序平台本身的边界——比如胶囊导航对齐、背景图外链、动态图标预声明以及组件样式隔离。把这些规范和示例沉淀在脚手架文档里，团队协作起新页面就能少走不少弯路。

@@ -1,64 +1,67 @@
 ---
-title: 开发备忘录
-categories: Develop
-comments: true
-keywords: java,javascript,spring-boot,git,maven,
-tags:
-  - workspace
-description: 工作备忘记录
+title: Java 与前端工程实践开发备忘录
+description: Spring Boot、Elasticsearch、Vue、OnlyOffice 与 Redis 等日常开发排坑备忘录。
 pubDate: '2023-04-12T16:00:31.050Z'
-lastModDate: 2023-12-12T18:00:01.081Z
+lastModDate: '2023-12-12T18:00:01.081Z'
+category: tech
+tags:
+  - java
+  - spring-boot
+  - elasticsearch
+  - vuejs
+  - redis
 ---
 
-# Spring boot 相关
+## Spring Boot 相关
 
-## 纠错
->首先，bootstrap.yml作为配置文件，是在springcloud中实现的，而不是springboot！
->sb根本就不会加载bootstrap.yml！
-> 百度的答案都是sb中这两者区别，错到德玛西亚去了。
+### 纠错：认识 `bootstrap.yml`
 
-- **认识bootstrap.yml**
-在springcloud中，使用bootstrap首先加载一些配置，这部分是高优先级不会被后续覆盖的。
-通常是用做加载配置中心配置。不要在这里配置其他属性，会出现很诡异的事。(我测了，配置0000，得出0)所以就乖乖的按照springcloud的建议来。最后，`bootstrap.yml`作为配置文件，是springcloud中的定义
+> 首先，`bootstrap.yml` 作为配置文件是在 Spring Cloud 中实现的，而不是 Spring Boot。纯 Spring Boot 并不会加载 `bootstrap.yml`。
 
-## Spring Cloud Open Fegin
-- FEIGN是走HTTP的，即使利用接口特性做成类RPC的方式，但也还是走HTTP的。但是就我使用感受，速度还行，比想象中要快。rpc固然速度比http快，但是你要考虑的稳定性、数据传输的可靠性、熔断保护，以及更方便的链路监控和追踪，这时候HTTP的优势就体现了。
+- 在 Spring Cloud 中，`bootstrap.yml` 用于优先加载高优先级配置（不会被后续覆盖），通常用于加载配置中心连接信息。不要在这里混入普通业务属性，容易引发意料之外的解析问题（例如配置 `0000` 被解析为 `0`），按 Spring Cloud 官方建议仅放引导配置即可。
 
-- Spring cloud的http从以下几个方面可以优化
-  - 换成okhttp3。
-  - 应用中不要做异步传输，防止异步等待，如果遇到异步场景，一定要利用好消息队列和缓存。
-  - 如果http1.1，有些场景利用keep-alive，减少连接损耗。
-  - 可以考虑尝试HTTP/2
+### Spring Cloud OpenFeign
 
-## Springboot2.x
+- Feign 底层走 HTTP 协议，即便利用接口封装成类 RPC 调用方式，本质仍是 HTTP。实际使用中速度尚可，相比纯 RPC 在稳定性、熔断保护、链路监控和追踪方面更容易集成。
+- Spring Cloud 的 HTTP 调用可从以下几方面优化：
+  - 替换为 OkHttp3 客户端。
+  - 避免在同步接口链路中做无保护的异步等待，异步场景优先借助消息队列和缓存。
+  - HTTP/1.1 场景下合理利用 `keep-alive` 降低建连开销。
+  - 按需评估开启 HTTP/2。
 
--  Spring boot 2.x 无法使用`servlet: context-path`, 采用的是 `spring.webflux.base-path:`
-- @ConditionalOnProperty 注解介绍
+### Spring Boot 2.x 常用记录
+
+- WebFlux 场景下 Spring Boot 2.x 不使用 `server.servlet.context-path`，而是使用 `spring.webflux.base-path`。
+- `@ConditionalOnProperty` 注解说明：
+
 ```java
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ ElementType.TYPE, ElementType.METHOD })
 @Documented
 @Conditional(OnPropertyCondition.class)
 public @interface ConditionalOnProperty {
-  // 数组，获取对应property名称的值，与name不可同时使用
+  // 数组，获取对应 property 名称的值，与 name 不可同时使用
   String[] value() default {};
-  // 配置属性名称的前缀，比如spring.http.encoding
+  // 配置属性名称的前缀，比如 spring.http.encoding
   String prefix() default "";
   // 数组，配置属性完整名称或部分名称
-  // 可与prefix组合使用，组成完整的配置属性名称，与value不可同时使用
+  // 可与 prefix 组合使用，组成完整的配置属性名称，与 value 不可同时使用
   String[] name() default {};
-  // 可与name组合使用，比较获取到的属性值与havingValue给定的值是否相同，相同才加载配置
+  // 可与 name 组合使用，比较获取到的属性值与 havingValue 给定的值是否相同，相同才加载配置
   String havingValue() default "";
-  // 缺少该配置属性时是否可以加载。如果为true，没有该配置属性时也会正常加载；反之则不会生效
+  // 缺少该配置属性时是否可以加载。如果为 true，没有该配置属性时也会正常加载；反之则不会生效
   boolean matchIfMissing() default false;
 }
 ```
 
-## Springboot data redis 和data-elasticsearch中的netty冲突
+### Spring Boot Data Redis 与 Data Elasticsearch 的 Netty 冲突
 
-### 使用场景
-- `spring-data-elasticsearch` 和 `spring-boot-data-redis`都是使用的netty作为通信框架, 如果在加载时优先加载redis 链接的bean, 那么后续es创建时会导致启动失败, 异常日志 `Caused by: java.lang.IllegalStateException: availableProcessors is already set to [4], rejecting [4]`
-- 具体原因在elasticsearch项目的这个类中有实现, 原因是又针对netty的处理器配置设置了一次参数,导致nettyRutime时检测到重复赋值...
+#### 问题场景
+
+- `spring-data-elasticsearch` 和 `spring-boot-data-redis` 都使用 Netty 作为通信框架。若启动时优先加载 Redis 连接 Bean，后续初始化 Elasticsearch 时可能导致启动失败，抛出异常：
+  `Caused by: java.lang.IllegalStateException: availableProcessors is already set to [4], rejecting [4]`
+- 原因在于 Elasticsearch 的 `Netty4Utils` 会再次设置 Netty 处理器数量参数，触发 `NettyRuntime` 的重复赋值校验：
+
 ```java
 package org.elasticsearch.transport.netty4;
 // 省略....
@@ -100,33 +103,39 @@ public class Netty4Utils {
             throw new IllegalStateException(message);
         }
     }
+}
 ```
-- [为什么设置默认值?](https://discuss.elastic.co/t/need-info-for-es-set-netty-runtime-available-processors/111322/2)
 
-### 解决方案
-- github的[issus](https://github.com/elastic/elasticsearch/issues/41176)
-- 将es配置优先加载
-- 启动类中添加覆盖配置
+- 参考讨论：[为什么设置默认值](https://discuss.elastic.co/t/need-info-for-es-set-netty-runtime-available-processors/111322/2)
+
+#### 解决方案
+
+- GitHub [Issue #41176](https://github.com/elastic/elasticsearch/issues/41176)
+- 调整加载顺序，使 ES 配置优先加载
+- 或在启动类中添加系统属性覆盖配置：
+
 ```java
-public static void main(String[] args) {  
-	System.setProperty("es.set.netty.runtime.available.processors", "false");  
-	SpringApplication.run(Application.class, args);  
+public static void main(String[] args) {
+    System.setProperty("es.set.netty.runtime.available.processors", "false");
+    SpringApplication.run(Application.class, args);
 }
 
-// or
-
+// 或静态代码块
 static {
-	System.setProperty("es.set.netty.runtime.available.processors", "false");
+    System.setProperty("es.set.netty.runtime.available.processors", "false");
 }
-
 ```
-- 启动时添加启动参数也可以覆盖配置 `-Des.set.netty.runtime.available.processors=false`
 
-### 总结
-> 如果集成了其他使用netty的相关框架在spring boot配置类中加载, 都会导致和`elasticserach`配置冲突造成启动失败, 例如: `spring-boot-starter-actuator`中的`elasticsearch`健康检查配置
+- 也可以在启动命令中通过 JVM 参数覆盖：`-Des.set.netty.runtime.available.processors=false`
 
-## spring-boot中的@Order注解
-- 通过@Order注解来注入集合时，指定顺序的场景, 首先我们定义两个Bean实现同一个接口，并添加上@Order注解
+#### 总结
+
+> 只要项目集成了其他依赖 Netty 的框架并在 Spring Boot 自动配置阶段加载（例如 `spring-boot-starter-actuator` 中的 Elasticsearch 健康检查配置），都可能触发同类冲突。
+
+### Spring Boot 中的 `@Order` 注解
+
+- 当通过 `@Order` 指定集合注入顺序时，定义两个实现同一接口的 Bean：
+
 ```java
 public interface IBean {
 }
@@ -153,7 +162,9 @@ public class AnoBean2 implements IBean {
     }
 }
 ```
-- 然后在一个测试bean中，注入IBean的列表，我们需要测试这个列表中的Bean的顺序是否和我们定义的@Order规则一致
+
+- 在测试 Bean 中注入 `List<IBean>`，验证遍历顺序：
+
 ```java
 @Component
 public class AnoTestBean {
@@ -165,88 +176,99 @@ public class AnoTestBean {
     }
 }
 ```
-- 根据我们的预期, anoBeanList集合中，anoBean2应该在前面
-```log
+
+- 输出结果如下，`anoBean2` 排在前面：
+
+```text
 ano order bean 1
 ano order bean 2
 in ano testBean:com.git.hui.boot.beanorder.order.right.ano.order.AnoBean2
 in ano testBean:com.git.hui.boot.beanorder.order.right.ano.order.AnoBean1
 ```
-- 只能决定使用顺序不能指定初始化加载顺序.
 
-## spring-boot 依赖外部jar的使用
+- 结论：`@Order` 仅决定集合注入后的排序/使用顺序，不能决定 Bean 的初始化加载顺序。
 
-### 依赖配置
+### Spring Boot 依赖外部 JAR 的打包配置
+
+#### 依赖配置
+
 ```xml
-<dependency>  
-	<!-- groupId 和 artifactId随意填写-->
-	<groupId>com.cfit</groupId>  
-	<artifactId>af-as-third-api</artifactId>  
-	<version>0.0.1-SNAPSHOT</version>  
-	<scope>system</scope>  
-	<systemPath>${pom.basedir}/../lib/xxxx.jar</systemPath>  
+<dependency>
+    <!-- groupId 和 artifactId 按需自定义 -->
+    <groupId>com.example</groupId>
+    <artifactId>third-party-api</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <scope>system</scope>
+    <systemPath>${project.basedir}/../lib/third-party.jar</systemPath>
 </dependency>
 ```
 
-### 打包配置
+#### 打包配置
+
 ```xml
 <build>
-	<plugins>
-		<plugin>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-maven-plugin</artifactId>
-			<version>${spring-boot.version}</version>
-			<configuration>
-			    <!-- 一定要有这个配置 -->
-				<includeSystemScope>true</includeSystemScope>
-				<excludes>
-					<exclude>
-						<groupId>org.project.lombok</groupId>
-						<artifactId>lombok</artifactId>
-					</exclude>
-				</excludes>
-			</configuration>
-			<executions>
-				<execution>
-					<goals>
-						<goal>repackage</goal>
-					</goals>
-				</execution>
-			</executions>
-		</plugin>
-	</plugins>
+    <plugins>
+        <plugin>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-maven-plugin</artifactId>
+            <version>${spring-boot.version}</version>
+            <configuration>
+                <!-- 关键配置：将 system 作用域依赖打入可执行 JAR -->
+                <includeSystemScope>true</includeSystemScope>
+                <excludes>
+                    <exclude>
+                        <groupId>org.projectlombok</groupId>
+                        <artifactId>lombok</artifactId>
+                    </exclude>
+                </excludes>
+            </configuration>
+            <executions>
+                <execution>
+                    <goals>
+                        <goal>repackage</goal>
+                    </goals>
+                </execution>
+            </executions>
+        </plugin>
+    </plugins>
 </build>
 ```
 
-## spring interceptor使用注意项
-> 如不是特殊情况需要在拦截器interceptor中获取body的, 建议替换成filter实现或者一定要声明filter搭配interceptor进行request包装类来将body向下传递,  原因是在执行优先级`filter > interceptor > controller` 中的body内容是inputStream形式向下传递的,  如果在interceptor中取出了body内容, 会导致filter传递完的inputStream无法继续向下传递, 而controller无法获取到参数, 产生stream is closed异常
+### Spring Interceptor 使用注意事项
 
-## Spring boot validator 校验 和 独立配置返回消息内容整合
-`spring boot validator`是由`hibernate-validator`实现的, `hibernate-validator` 使用的是 `JSR-303` 的默认`ValidationMessages.properties`包, 所以需要手动设置加载自定义`springboot message` 文件
+> 如非特殊场景，不建议直接在 `Interceptor` 中读取请求体（body）。建议改用 `Filter` 实现，或在 `Filter` 中使用 `HttpServletRequestWrapper` 缓存并包装请求后再向下传递给 `Interceptor`。因为在执行链 `Filter > Interceptor > Controller` 中，body 以 `InputStream` 形式传递，一旦在 `Interceptor` 中直接消费完流，后续 `Controller` 将无法读取参数并抛出 `stream is closed` 异常。
 
-> 官方解释: 指定用于解析验证消息的自定义 `Spring MessageSource`，而不是依赖 JSR-303 的默认`ValidationMessages.properties`包,在类路径中。 这可能指的是 Spring 上下文的共享`messageSource`
+### Spring Boot Validator 校验与自定义消息文件整合
 
-### 加载自定义消息配置文件
+`spring-boot-starter-validation` 底层由 `hibernate-validator` 实现，默认读取 JSR-303 规范的 `ValidationMessages.properties`。若需整合自定义的 Spring `MessageSource` 文件，可手动配置 `LocalValidatorFactoryBean`。
+
+> 官方说明：指定用于解析验证消息的自定义 Spring `MessageSource`，而不依赖类路径下 JSR-303 默认的 `ValidationMessages.properties`。
+
+#### 加载自定义消息配置文件
+
 ```java
-   /**
-     * Specify a custom Spring MessageSource for resolving validation messages,
-	 * instead of relying on JSR-303's default "ValidationMessages.properties" bundle
-	 * in the classpath. This may refer to a Spring context's shared "messageSource" bean,
-     */
-	@Bean
-	public LocalValidatorFactoryBean localValidatorFactoryBean() {
-		LocalValidatorFactoryBean localValidatorFactoryBean = new LocalValidatorFactoryBean();
-		ReloadableResourceBundleMessageSource messageSource = new ReloadableResourceBundleMessageSource();
-		messageSource.setBasename("classpath:message"); // 这里加载自定message.properties文件
-		localValidatorFactoryBean.setValidationMessageSource(messageSource);
-		return localValidatorFactoryBean;
-	}
+/**
+ * Specify a custom Spring MessageSource for resolving validation messages,
+ * instead of relying on JSR-303's default "ValidationMessages.properties" bundle
+ * in the classpath. This may refer to a Spring context's shared "messageSource" bean.
+ */
+@Bean
+public LocalValidatorFactoryBean localValidatorFactoryBean() {
+    LocalValidatorFactoryBean localValidatorFactoryBean = new LocalValidatorFactoryBean();
+    ReloadableResourceBundleMessageSource messageSource = new ReloadableResourceBundleMessageSource();
+    messageSource.setBasename("classpath:message"); // 加载自定义 message.properties 文件
+    localValidatorFactoryBean.setValidationMessageSource(messageSource);
+    return localValidatorFactoryBean;
+}
 ```
-> **问题:** `LocalValidatorFactoryBean`设置自定义的`messageSource`不生效, 是由于项目中有配置继承了`WebMvcConfigurationSupport`类, 导致`Validator`实例会被该配置中的`OptionalValidatorFactoryBean`类创建的`LocalValidatorFactoryBean`覆盖掉丢失`messageSource`
-> **解决:** 修改当前配置继承的`WebMvcConfigurationSupport`类替换成实现`WebMvcConfigurer`即可,这样会加载自定义重写的springmvc配置, spring mvc会判断是否加载了`Validator`直接使用
 
-#### 聚合工程多模块message文件的处理
-- 重写spring-boot的`MessageSourceAutoConfiguration`中的`MessageSource`不使用`ResourceBundleMessageSource` 而使用 `ReloadableResourceBundleMessageSource`
+> **问题**：`LocalValidatorFactoryBean` 设置自定义 `messageSource` 不生效，原因通常是项目中有配置类继承了 `WebMvcConfigurationSupport`，导致 `Validator` 被其中的 `OptionalValidatorFactoryBean` 覆盖而丢失 `messageSource`。
+> **解决**：将继承 `WebMvcConfigurationSupport` 改为实现 `WebMvcConfigurer` 接口即可。
+
+**聚合工程多模块 message 文件处理**
+
+- 重写 `MessageSource`，使用 `ReloadableResourceBundleMessageSource` 扫描多个模块的 `message*.properties`：
+
 ```java
 @Bean
 public MessageSource messageSource() throws Exception {
@@ -256,10 +278,9 @@ public MessageSource messageSource() throws Exception {
     PathMatchingResourcePatternResolver resourcePatternResolver = new PathMatchingResourcePatternResolver();
     Resource[] resources = resourcePatternResolver.getResources("classpath*:message*");
     if (resources.length > 0) {
-        Set<String> urlSet = Arrays.stream(resources).map(resource ->
-        {
+        Set<String> urlSet = Arrays.stream(resources).map(resource -> {
             try {
-                return resource.getURL().toString().replace(".properties","");
+                return resource.getURL().toString().replace(".properties", "");
             } catch (IOException e) {
                 throw new RuntimeException(e);
             }
@@ -273,224 +294,272 @@ public MessageSource messageSource() throws Exception {
     return reloadableResourceBundleMessageSource;
 }
 ```
-- 不重写配置, 直接在yaml设置多个文件
+
+- 也可以不重写 Bean，直接在 YAML 中声明多个 basename：
+
 ```yaml
 spring:
   messages:
     basename: message,message_shared
     encoding: UTF-8
 ```
-####  声明校验错误提示信息配置
-- 设置引用变量
+
+**声明校验错误提示信息配置**
+
+- 在 `message.properties` 中定义提示模板：
+
 ```properties
 # message.properties
 name.length.validation=名称长度只允许在{min} ~ {max}之间
 ```
-- 在实体类中属性上使用相关注解
+
+- 在实体类字段上使用校验注解：
+
 ```java
 @Length(min = 8, max = 100, message = "{name.length.validation}")
 private String name;
 ```
 
-- 还可以使用`MessageSource`进行动态添加占位符参数, 调整返回的校验消息内容
+- 配合 `MessageSource` 动态传入占位符参数：
+
 ```properties
 # message.properties
 name.length.validation={0} 名称长度只允许在{min} ~ {max}之间
 ```
-####  异常处理方法
-- 全局拦截, 在Controller声明的方法
-```java
-    @Autowired
-    private MessageSource messageSource;
 
-    /**
-     * 处理调用接口validator失败抛出的异常
-     */
-    @ExceptionHandler(BindException.class)
-    public ResponseResult<Void> bindExceptionHandler(MethodArgumentNotValidException argumentNotValidException) {
-        List<FieldError> fieldErrors = argumentNotValidException.getBindingResult().getFieldErrors();
-        List<String> collect = fieldErrors.stream()
-                // 如果不使用messageSource进行参数处理,则可直接返回fieldError.getDefaultMessage()
-                .map(fieldError -> getMessage(fieldError.getDefaultMessage(), new Object[]{fieldError.getField()}, fieldError.getDefaultMessage(), LocaleContextHolder.getLocale()))
-                .collect(Collectors.toList());
-        return ResponseResult.error(String.valueOf(HttpStatus.BAD_REQUEST.value()), "数据验证失败，不合法的参数格式，请核对！", collect);
-    }
+**全局异常处理与方法级校验**
 
-   public String getMessage(String code, Object[] args, String defaultMessage, Locale locale) {
-        return messageSource.getMessage(code, args, defaultMessage, locale);
-    }
-```
-- 如果是在方法层级校验, 需要设置自定义的校验器, 否则无法返回`mesages.properties`的错误消息
+- 在全局异常处理器中捕获并格式化错误消息：
+
 ```java
-    /**
-	 * 设置方法验证后处理器的校验器
-	 * @return
-	 */
-	@Bean
-	public MethodValidationPostProcessor methodValidationPostProcessor() {
-		MethodValidationPostProcessor methodValidationPostProcessor = new MethodValidationPostProcessor();
-		methodValidationPostProcessor.setValidator(localValidatorFactoryBean());
-		return methodValidationPostProcessor;
-	}
+@Autowired
+private MessageSource messageSource;
+
+/**
+ * 处理调用接口 validator 失败抛出的异常
+ */
+@ExceptionHandler(BindException.class)
+public ResponseResult<Void> bindExceptionHandler(MethodArgumentNotValidException argumentNotValidException) {
+    List<FieldError> fieldErrors = argumentNotValidException.getBindingResult().getFieldErrors();
+    List<String> collect = fieldErrors.stream()
+            // 如果不使用 messageSource 进行参数处理，可直接返回 fieldError.getDefaultMessage()
+            .map(fieldError -> getMessage(
+                    fieldError.getDefaultMessage(),
+                    new Object[]{fieldError.getField()},
+                    fieldError.getDefaultMessage(),
+                    LocaleContextHolder.getLocale()))
+            .collect(Collectors.toList());
+    return ResponseResult.error(String.valueOf(HttpStatus.BAD_REQUEST.value()), "数据验证失败，不合法的参数格式，请核对！", collect);
+}
+
+public String getMessage(String code, Object[] args, String defaultMessage, Locale locale) {
+    return messageSource.getMessage(code, args, defaultMessage, locale);
+}
 ```
- 
-- 接口中使用注解方式
+
+- 若开启方法级参数校验，需要为 `MethodValidationPostProcessor` 指定自定义校验器：
+
+```java
+/**
+ * 设置方法验证后处理器的校验器
+ */
+@Bean
+public MethodValidationPostProcessor methodValidationPostProcessor() {
+    MethodValidationPostProcessor methodValidationPostProcessor = new MethodValidationPostProcessor();
+    methodValidationPostProcessor.setValidator(localValidatorFactoryBean());
+    return methodValidationPostProcessor;
+}
+```
+
+- 接口方法注解示例：
+
 ```java
 @Validated
 public class User {
-    void mergeUser (@NotBlank(message="{name.isNotBlank}")
-                                 @Length(max=10, message=""{name.length.validation}") String name)
+    void mergeUser(
+            @NotBlank(message = "{name.isNotBlank}")
+            @Length(max = 10, message = "{name.length.validation}") String name) {
+    }
 }
 ```
 
-## Springboot使用 @RequestPart
-### 场景
-使用可以需要将文件和对象分参数一起提交, 请求content-type类型是`multipart/form-data`传递
-### 例子
-- 前端参数封装example (by vue)
+### Spring Boot 使用 `@RequestPart`
+
+#### 场景
+
+接口需要通过 `multipart/form-data` 同时提交文件与 JSON 对象参数。
+
+#### 示例
+
+- 前端参数封装示例（Vue / Axios）：
+
 ```javascript
-const studentVo = { }
-const formData = new FormData();
-formData.append("file",  file) 
-formData.append("studentVO",  new Blob([JSON.stringify(studentVo)], {type: "application/json"}));
-axios.post('url', formData, {headers: {'Content-Type': 'multipart/form-data'}})
-  .then(response => {
-
-  }).catch(() => {
-})
+const studentVo = {}
+const formData = new FormData()
+formData.append('file', file)
+formData.append(
+  'studentVO',
+  new Blob([JSON.stringify(studentVo)], { type: 'application/json' }),
+)
+axios
+  .post('/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+  .then((response) => {
+    // handle response
+  })
+  .catch(() => {})
 ```
 
-- 后端接口example
+- 后端接口示例：
+
 ```java
-@PostMapping(value = "/upload")  
-public String uploadStuInfo (@RequestPart("file") MultipartFile multipartFile, @RequestPart StudentVO studentVO) {  
-// todo  
+@PostMapping(value = "/upload")
+public String uploadStuInfo(
+        @RequestPart("file") MultipartFile multipartFile,
+        @RequestPart StudentVO studentVO) {
+    return "ok";
 }
 ```
 
-### 总结
->  如果后端参数定义的是对象, 前端一定需要转换成blob类型, 否则会提示 `org.springframework.web.HttpMediaTypeNotSupportedException: application/octet-stream....`
-> 
-## spring boot 内置tomcat设置
+#### 总结
+
+> 当后端 `@RequestPart` 接收对象参数时，前端必须将该字段封装为 `application/json` 类型的 `Blob`，否则会报 `org.springframework.web.HttpMediaTypeNotSupportedException: Content type 'application/octet-stream' not supported`。
+
+### Spring Boot 内置 Tomcat 设置
+
 ```java
 @Bean
-    public TomcatServletWebServerFactory servletContainer() {
-        TomcatServletWebServerFactory factory = new TomcatServletWebServerFactory();
-        factory.addContextCustomizers(context -> {
-            SecurityConstraint securityConstraint = new SecurityConstraint();
-            securityConstraint.setUserConstraint("CONFIDENTIAL");
-            SecurityCollection collection = new SecurityCollection();
-            collection.addPattern("/*");
-            collection.addMethod("HEAD");
-            collection.addMethod("PUT");
-            collection.addMethod("PATCH");
-            collection.addMethod("DELETE");
-            collection.addMethod("TRACE");
-            collection.addMethod("COPY");
-            collection.addMethod("SEARCH");
-            collection.addMethod("PROPFIND");
-            securityConstraint.addCollection(collection);
-            context.addConstraint(securityConstraint);
-        });
-        // 优化参数
-        factory.addConnectorCustomizers(connector -> {
-            connector.setAllowTrace(true);
-			connector.setPort(8083);
-			connector.setProperty("connectionTimeout", "30000");
-             //CPU数
-			connector.setProperty("acceptorThreadCount", "4");
-			connector.setProperty("minSpareThreads", "50");
-			connector.setProperty("maxSpareThreads", "50");
-			connector.setProperty("maxThreads", "1000");
-			connector.setProperty("maxConnections", "10000");
-			connector.setProperty("protocol", "org.apache.coyote.http11.Http11Nio2Protocol");
-			connector.setProperty("redirectPort", "443");
-			connector.setProperty("compression", "on");
-        });
-        return factory;
-    }
+public TomcatServletWebServerFactory servletContainer() {
+    TomcatServletWebServerFactory factory = new TomcatServletWebServerFactory();
+    factory.addContextCustomizers(context -> {
+        SecurityConstraint securityConstraint = new SecurityConstraint();
+        securityConstraint.setUserConstraint("CONFIDENTIAL");
+        SecurityCollection collection = new SecurityCollection();
+        collection.addPattern("/*");
+        collection.addMethod("HEAD");
+        collection.addMethod("PUT");
+        collection.addMethod("PATCH");
+        collection.addMethod("DELETE");
+        collection.addMethod("TRACE");
+        collection.addMethod("COPY");
+        collection.addMethod("SEARCH");
+        collection.addMethod("PROPFIND");
+        securityConstraint.addCollection(collection);
+        context.addConstraint(securityConstraint);
+    });
+    // 优化参数
+    factory.addConnectorCustomizers(connector -> {
+        connector.setAllowTrace(true);
+        connector.setPort(8083);
+        connector.setProperty("connectionTimeout", "30000");
+        // CPU 核数
+        connector.setProperty("acceptorThreadCount", "4");
+        connector.setProperty("minSpareThreads", "50");
+        connector.setProperty("maxSpareThreads", "50");
+        connector.setProperty("maxThreads", "1000");
+        connector.setProperty("maxConnections", "10000");
+        connector.setProperty("protocol", "org.apache.coyote.http11.Http11Nio2Protocol");
+        connector.setProperty("redirectPort", "443");
+        connector.setProperty("compression", "on");
+    });
+    return factory;
+}
 ```
-## Ali QL Express 工具使用
-- 初始化
-- 转换表达式
-- 执行
 
-## Java Timer vs ExecutorService?
-Q: I have code where I schedule a task using`java.util.Timer`. I was looking around and saw`ExecutorService`can do the same. So this question here, have you used`Timer`and`ExecutorService`to schedule tasks, what is the benefit of one using over another?
+### Ali QLExpress 使用步骤要点
 
-Also wanted to check if anyone had used the`Timer`class and ran into any issues which the`ExecutorService`solved for them.
+- 初始化执行引擎
+- 转换并编译表达式
+- 注入上下文执行
 
-A: 
-> According to[Java Concurrency in Practice](http://jcip.net/):
-- `Timer`can be sensitive to changes in the system clock,`ScheduledThreadPoolExecutor`isn't.
-- `Timer`has only one execution thread, so long-running task can delay other tasks.`ScheduledThreadPoolExecutor`can be configured with any number of threads. Furthermore, you have full control over created threads, if you want (by providing`ThreadFactory`).
-- Runtime exceptions thrown in`TimerTask`kill that one thread, thus making`Timer`dead :-( ... i.e. scheduled tasks will not run anymore.`ScheduledThreadExecutor`not only catches runtime exceptions, but it lets you handle them if you want (by overriding`afterExecute`method from`ThreadPoolExecutor`). Task which threw exception will be canceled, but other tasks will continue to run.
+### Java `Timer` vs `ExecutorService`
 
-If you can use`ScheduledThreadExecutor`instead of`Timer`, do so.
+Q: I have code where I schedule a task using `java.util.Timer`. I was looking around and saw `ExecutorService` can do the same. What is the benefit of using one over another?
 
-One more thing... while`ScheduledThreadExecutor`isn't available in Java 1.4 library, there is a[Backport of JSR 166 (`java.util.concurrent`) to Java 1.2, 1.3, 1.4](http://backport-jsr166.sourceforge.net/), which has the`ScheduledThreadExecutor`class.
-## Mapstruct 插件
-- idea 安装mapstruct support 插件, 写expression好用
--  不同类型使用代码表达式转换, `@Mapping`注解可以设置某个属性映射关系, `expression`表达式则是实现的源代码, 也可以使用`@Mapper`注解中导入的实现类的方法名
--  如果表达式中含有导入的外部包, 则使用 `@Mapper(import={Arrays.class}` 类似引入即可
+A:
+
+> According to [Java Concurrency in Practice](http://jcip.net/):
+
+- `Timer` can be sensitive to changes in the system clock; `ScheduledThreadPoolExecutor` isn't.
+- `Timer` has only one execution thread, so a long-running task can delay other tasks. `ScheduledThreadPoolExecutor` can be configured with any number of threads and allows full control via `ThreadFactory`.
+- Runtime exceptions thrown in `TimerTask` kill that single thread, making `Timer` dead. `ScheduledThreadPoolExecutor` catches runtime exceptions and lets you handle them via `afterExecute`, canceling only the failing task while others continue to run.
+
+Prefer `ScheduledThreadPoolExecutor` over `Timer` whenever possible.
+
+### MapStruct 插件使用记录
+
+- 在 IntelliJ IDEA 中安装 `MapStruct Support` 插件，编写 `expression` 时提示更友好。
+- 不同类型字段可通过 `@Mapping` 的 `expression` 写 Java 表达式转换，若表达式依赖外部类，可通过 `@Mapper(imports = { Arrays.class })` 导入：
+
 ```java
-    @Mapper
-    public interface MergeRuleConfigConvert extends BaseConvert<RuleConfigMergeVO, RuleConfigPO> {
-        @Mapping(expression = "java(String.join(\",\", mergeVO.getRuleParamIds()))", target = "ruleParamId")
-        RuleConfigPO toModel(RuleConfigMergeVO mergeVO);
-    }
-    public static final RuleConfigPO.MergeRuleConfigConvert CONFIG_MERGE_CONVERT = Mappers.getMapper(MergeRuleConfigConvert.class);
+@Mapper
+public interface MergeRuleConfigConvert extends BaseConvert<RuleConfigMergeVO, RuleConfigPO> {
+    @Mapping(expression = "java(String.join(\",\", mergeVO.getRuleParamIds()))", target = "ruleParamId")
+    RuleConfigPO toModel(RuleConfigMergeVO mergeVO);
+}
+public static final RuleConfigPO.MergeRuleConfigConvert CONFIG_MERGE_CONVERT = Mappers.getMapper(MergeRuleConfigConvert.class);
 ```
 
--  结合`lombok`插件, 实体类中涉及到继承父类属性, 并且都使用了`@SuperBuilder`, 自动生成的convert实现类不会出现问题
--  如果手动设置`@Mapping`,且转换类在使用父类属性时, 需要设置 `@Mapper(builder = @org.mapstruct.Builder(disableBuilder = true)`, 否则自动生成convert实现类方法中会直接编译成了父类导致报错
+- 配合 Lombok 的 `@SuperBuilder` 继承父类属性时，若手动配置了 `@Mapping` 并用到父类属性，需要添加 `@Mapper(builder = @org.mapstruct.Builder(disableBuilder = true))`，避免生成的实现类编译成父类而报错：
+
 ```java
-    @Mapper(builder = @org.mapstruct.Builder(disableBuilder = true), imports = {Arrays.class})
-    public interface RuleConfigResConvert extends BaseConvert<RuleConfigResVO, RuleConfigPO> {
-        @Mapping(expression = "java(Arrays.asList(ruleConfigPO.getRuleParamId() .split(\",\")))", target = "ruleParamIds")
-        RuleConfigResVO fromModel(RuleConfigPO ruleConfigPO);
-    }
-    public static final RuleConfigPO.RuleConfigResConvert CONFIG_RES_CONVERT = Mappers.getMapper(RuleConfigPO.RuleConfigResConvert.class);
+@Mapper(builder = @org.mapstruct.Builder(disableBuilder = true), imports = {Arrays.class})
+public interface RuleConfigResConvert extends BaseConvert<RuleConfigResVO, RuleConfigPO> {
+    @Mapping(expression = "java(Arrays.asList(ruleConfigPO.getRuleParamId().split(\",\")))", target = "ruleParamIds")
+    RuleConfigResVO fromModel(RuleConfigPO ruleConfigPO);
+}
+public static final RuleConfigPO.RuleConfigResConvert CONFIG_RES_CONVERT = Mappers.getMapper(RuleConfigResConvert.class);
+```
 
+### Spring Boot 启动脚本与配置文件加载优先级
+
+- 未显式指定配置文件时，JAR 同级目录或 `config/` 目录下的外部配置文件优先级高于包内 `classes` 下的配置。
+
+```bash
+# 启动时指定外部配置文件
+nohup java -Xms2048M -Xmx2048M -XX:MaxPermSize=512M -jar ./app.jar --spring.config.location=./application.yml > /dev/null 2>&1 &
+
+# 启动时指定 profile 环境
+nohup java -Xms2048M -Xmx2048M -XX:MaxPermSize=512M -jar ./app.jar --spring.profiles.active=dev > /dev/null 2>&1 &
 ```
-## springboot启动脚本加载优先级
-- 没有指定配置文件的情况下当前jar包目录同级有配置文件或者有config文件夹, 优先加载外部的,会覆盖内部classes下的. 
-```shell
-# 启动指定外部配置文件
-nohup java -Xms2048M -Xmx2048M -XX:MaxPermSize=512M -jar ./xxxxxxxx.jar -Dspring.config.location=./application.yml > /dev/null 2>&1
-# 启动指定环境变量加载配置文件
-nohup java -Xms2048M -Xmx2048M -XX:MaxPermSize=512M -jar ./xxxxxxxx.jar --spring.profiles.active=dev > /dev/null 2>&1
-```
-## hutool excel工具
-> 读取excel过慢, **注意不同操作系统环境有内存泄露风险,  推荐使用easyexcel**
-# Es 相关
-## ES 跨集群搜索设置
-- elasticsearch.yml 相关配置
-```yml
+
+### Hutool Excel 工具注意
+
+> 大文件读取性能较慢，且在部分操作系统环境下存在内存占用与泄漏风险，大数据量场景推荐使用 EasyExcel。
+
+## Elasticsearch 相关
+
+### ES 跨集群搜索设置
+
+- `elasticsearch.yml` 相关配置：
+
+```yaml
 http.host: 0.0.0.0
 http.port: 9200
 node.name: node-1
 cluster.initial_master_nodes: ["node-1"]
 cluster.name: cluster_name
 network.host: 0.0.0.0
-network.publish_host: 127.0.0.1  #一定要配置
+network.publish_host: 127.0.0.1 # 一定要配置
 http.cors.enabled: true
 
 xpack.ml.enabled: false
 xpack.security.enabled: false
 ```
-- kibana.yml 设置
-```yml
+
+- `kibana.yml` 配置：
+
+```yaml
 server.host: "0.0.0.0"
 server.shutdownTimeout: "5s"
- # macos容器启动的kibana需要使用域名访问
-elasticsearch.hosts: [ "http://docker.for.mac.host.internal:9201"] 
+# macOS 容器启动的 Kibana 可通过宿主机域名访问 ES
+elasticsearch.hosts: ["http://docker.for.mac.host.internal:9201"]
 monitoring.ui.container.elasticsearch.enabled: true
 i18n.locale: "zh-CN"
 ```
 
-- 设置远程集群搜索
-```curl
+- 设置远程集群搜索：
+
+```http
 PUT _cluster/settings
 {
   "persistent": {
@@ -498,17 +567,17 @@ PUT _cluster/settings
       "remote": {
         "cluster_one": {
           "seeds": [
-            "IP:9300"
+            "<cluster-one-ip>:9300"
           ]
         },
         "cluster_two": {
           "seeds": [
-            "IP:9301"
+            "<cluster-two-ip>:9301"
           ]
         },
         "cluster_three": {
           "seeds": [
-            "IP:9302"
+            "<cluster-three-ip>:9302"
           ]
         }
       }
@@ -520,246 +589,257 @@ GET _cluster/health
 
 GET _remote/info
 
-GET flute_cluster:knowledgesearch/_search
+GET remote_cluster:sample_index/_search
 ```
-## 组合查询
-- example :   and condition1 or ( condition 2 and  condition 3)
-```
+
+### 组合查询示例
+
+例如实现 `condition1 OR (condition2 AND condition3)`：
+
+```http
 POST _search
 {
-    "from": 0,
-    "size": 20,
-    "sort": {},
-    "query": {
-        "bool": {
-            "should": [
-                {
-                    "term": {
-                        "condition1": 0
-                    }
-                },
-                {
-                    "bool": {
-                        "must": [
-                            {
-                                "term": {
-                                    "condition2": 1
-                                }
-                            },
-                            {
-                                "wildcard": {
-                                    "condition3": {
-                                        "wildcard": "*115916589957645297*"
-                                    }
-                                }
-                            }
-                        ]
-                    }
+  "from": 0,
+  "size": 20,
+  "sort": {},
+  "query": {
+    "bool": {
+      "should": [
+        {
+          "term": {
+            "condition1": 0
+          }
+        },
+        {
+          "bool": {
+            "must": [
+              {
+                "term": {
+                  "condition2": 1
                 }
+              },
+              {
+                "wildcard": {
+                  "condition3": {
+                    "wildcard": "*<target-id>*"
+                  }
+                }
+              }
             ]
+          }
         }
+      ]
     }
+  }
 }
 ```
-# Vue 相关
-## 优化
-- vue-cli4 工程 `vue.config.js`设置
-```js
-chainWebpack: config => {
-    config.module.rule('svg')
-      .exclude.add(path.join(__dirname, 'src/assets/icon'))
-      .end()
-    config.module
-      .rule('icons')
-      .test(/\.svg$/).include
-      .add(path.join(__dirname, 'src/assets/icon'))
-      .end()
-      .use('svg-sprite-loader')
-      .loader('svg-sprite-loader')
-      .options({ symbolId: 'icon-[name]' })
-      .end()
-    config.module
-      .rule('image')
-      .test(/\.(png|jpe?g|gif)(\?.*)?$/)
-      .use('image-webpack-loader')
-      .loader('image-webpack-loader')
-      .options({
-        // 此处为ture的时候不会启用压缩处理,目的是为了开发模式下调试速度更快
-        disable: process.env.NODE_ENV === 'development'
-      }).end()
-    
-    config.when(process.env.VUE_BUILD_CONF === 'prod',
-      config => {
-        config.plugin('CompressionPlugin').use('compression-webpack-plugin', [{
-          filename: '[path][base].gz',
-          algorithm: 'gzip',
-          // 要压缩的文件（正则）
-          test: /\.(js|css|json|txt|ico|svg)(\?.*)?$/i,
-          // 最小文件开启压缩
-          threshold: 10240,
-          minRatio: 0.8
-        }])
-        config
-          .plugin('ScriptExtHtmlWebpackPlugin')
-          .after('html')
-          .use('script-ext-html-webpack-plugin', [{
-            inline: /runtime\..*\.js$/
-          }])
-          .end()
 
-        config
-          .optimization.splitChunks({
-            chunks: 'all',
-            cacheGroups: {
-              libs: {
-                name: 'chunk-libs',
-                test: /[\\/]node_modules[\\/]/,
-                priority: 10,
-                chunks: 'initial' // only package third parties that are initially dependent
-              },
-              elementUI: {
-                name: 'chunk-elementUI', // split elementUI into a single package
-                priority: 20, // the weight needs to be larger than libs and app or it will be packaged into libs or app
-                test: /[\\/]node_modules[\\/]_?element-ui(.*)/ // in order to adapt to cnpm
-              },
-              commons: {
-                name: 'chunk-commons',
-                test: resolve('src/components'), // can customize your rules
-                minChunks: 3, //  minimum common number
-                priority: 5,
-                reuseExistingChunk: true
-              }
-            }
-          })
-        config.optimization.runtimeChunk('single')
-        // 去掉debugger console
-        config.optimization.minimizer('terser').tap((args) => {
-          // 注释console.*
-          args[0].terserOptions.compress.drop_console = true
-          // remove debugger
-          args[0].terserOptions.compress.drop_debugger = true
-          // 移除 console.log
-          args[0].terserOptions.compress.pure_funcs = ['console.log']
-          // 去掉注释 如果需要看chunk-vendors公共部分插件，可以注释掉就可以看到注释了
-          args[0].terserOptions.output = {
-            comments: false
-          };
-          return args
-        })
+## Vue 相关
+
+### Vue CLI 4 构建优化（`vue.config.js`）
+
+```javascript
+chainWebpack: (config) => {
+  config.module
+    .rule('svg')
+    .exclude.add(path.join(__dirname, 'src/assets/icon'))
+    .end()
+  config.module
+    .rule('icons')
+    .test(/\.svg$/)
+    .include.add(path.join(__dirname, 'src/assets/icon'))
+    .end()
+    .use('svg-sprite-loader')
+    .loader('svg-sprite-loader')
+    .options({ symbolId: 'icon-[name]' })
+    .end()
+  config.module
+    .rule('image')
+    .test(/\.(png|jpe?g|gif)(\?.*)?$/)
+    .use('image-webpack-loader')
+    .loader('image-webpack-loader')
+    .options({
+      // 开发环境下关闭压缩，提升调试构建速度
+      disable: process.env.NODE_ENV === 'development',
+    })
+    .end()
+
+  config.when(process.env.VUE_BUILD_CONF === 'prod', (config) => {
+    config.plugin('CompressionPlugin').use('compression-webpack-plugin', [
+      {
+        filename: '[path][base].gz',
+        algorithm: 'gzip',
+        test: /\.(js|css|json|txt|ico|svg)(\?.*)?$/i,
+        threshold: 10240,
+        minRatio: 0.8,
+      },
+    ])
+    config
+      .plugin('ScriptExtHtmlWebpackPlugin')
+      .after('html')
+      .use('script-ext-html-webpack-plugin', [
+        {
+          inline: /runtime\..*\.js$/,
+        },
+      ])
+      .end()
+
+    config.optimization.splitChunks({
+      chunks: 'all',
+      cacheGroups: {
+        libs: {
+          name: 'chunk-libs',
+          test: /[\\/]node_modules[\\/]/,
+          priority: 10,
+          chunks: 'initial',
+        },
+        elementUI: {
+          name: 'chunk-elementUI',
+          priority: 20,
+          test: /[\\/]node_modules[\\/]_?element-ui(.*)/,
+        },
+        commons: {
+          name: 'chunk-commons',
+          test: resolve('src/components'),
+          minChunks: 3,
+          priority: 5,
+          reuseExistingChunk: true,
+        },
+      },
+    })
+    config.optimization.runtimeChunk('single')
+    // 移除 debugger 与 console
+    config.optimization.minimizer('terser').tap((args) => {
+      args[0].terserOptions.compress.drop_console = true
+      args[0].terserOptions.compress.drop_debugger = true
+      args[0].terserOptions.compress.pure_funcs = ['console.log']
+      args[0].terserOptions.output = {
+        comments: false,
       }
-    )
-  }
+      return args
+    })
+  })
+}
 ```
-# 使用docker 安装使用 onlyoffice 
-## 安装
-- 如果开启使用`example`页面功能, 需要需要配置`/etc/onlyoffice/documentserver-example/default.json`文件中的 example 的地址,配置为 docker 网卡地址
-## 访问
-- onlyoffice 是使用 jwt 签名进行验证用户的真实性以及请求来源的真实性
-- 在 7.2 版本后默认启用了 jwt认证 功能, 启动服务会生成相应的签名密钥, 签名的secret密钥可以在 `/etc/onlyoffice/documentserver/local.json`中找到, 调用onlyoffice 页面时一定需要携带 token内容, 完整的参数如下 e.g
+
+## Docker 部署与集成 OnlyOffice
+
+### 安装要点
+
+- 如需启用 `example` 示例页面，需在 `/etc/onlyoffice/documentserver-example/default.json` 中将 `example` 地址配置为 Docker 网卡可达地址。
+
+### JWT 鉴权访问
+
+- OnlyOffice 7.2+ 默认开启 JWT 认证，服务启动后会生成签名密钥，可在 `/etc/onlyoffice/documentserver/local.json` 中查看。前端初始化编辑器时需携带由后端签名生成的 `token`，配置示例：
+
 ```json
 {
-    "document": {
-        "info": {
-            "owner": "Me",
-            "favorite": null,
-            "uploaded": "Wed Sep 13 2023"
-        },
-        "permissions": {
-            "comment": true,
-            "copy": true,
-            "download": true,
-            "edit": true,
-            "print": true,
-            "fillForms": true,
-            "modifyFilter": true,
-            "modifyContentControl": true,
-            "review": true,
-            "chat": true,
-            "commentGroups": {},
-            "protect": true
-        },
-        "fileType": "docx",
-        "key": "1671695205",
-        "urlUser": "http://localhost:4000/download?fileName=new.docx&userAddress%2FUsers%2Fdy%2FDevSoftWare%2Fidea%2Fgithub%2Fonlyoffice-example%2Fdocuments%2F127.0.0.1%2F",
-        "title": "new.docx",
-        "url": "http://localhost:4000/download?fileName=new.docx&userAddress=%2FUsers%2Fdy%2FDevSoftWare%2Fidea%2Fgithub%2Fonlyoffice-example%2Fdocuments%2F127.0.0.1%2F",
-        "directUrl": "",
-        "referenceData": {
-            "instanceId": "http://localhost:4000",
-            "fileKey": "{\"userAddress\":\"127.0.0.1\",\"fileName\":\"new.docx\"}"
-        }
+  "document": {
+    "info": {
+      "owner": "Me",
+      "favorite": null,
+      "uploaded": "Wed Sep 13 2023"
     },
-    "documentType": "word",
-    "editorConfig": {
-        "actionLink": null,
-        "callbackUrl": "http://localhost:4000/track?fileName=new.docx&userAddress=%2FUsers%2Fdy%2FDevSoftWare%2Fidea%2Fgithub%2Fonlyoffice-example%2Fdocuments%2F127.0.0.1%2F",
-        "coEditing": null,
-        "createUrl": "http://localhost:4000/create?fileExt=docx&sample=false",
-        "customization": {
-            "logo": {
-                "image": "",
-                "imageEmbedded": "",
-                "url": "https://www.onlyoffice.com"
-            },
-            "goback": {
-                "url": "http://localhost:4000/"
-            },
-            "autosave": true,
-            "comments": true,
-            "compactHeader": false,
-            "compactToolbar": false,
-            "compatibleFeatures": false,
-            "forcesave": false,
-            "help": true,
-            "hideRightMenu": false,
-            "hideRulers": false,
-            "submitForm": false,
-            "about": true,
-            "feedback": true
-        },
-        "embedded": {
-            "embedUrl": null,
-            "saveUrl": null,
-            "shareUrl": null,
-            "toolbarDocked": null
-        },
-        "lang": "en",
-        "mode": "edit",
-        "user": {
-            "id": "1",
-            "name": "John Smith",
-            "group": ""
-        },
-        "templates": [
-            {
-                "image": "",
-                "title": "Blank",
-                "url": "http://localhost:4000/create?fileExt=docx&sample=false"
-            },
-            {
-                "image": "http://localhost:4000/css/img/file_docx.svg",
-                "title": "With sample content",
-                "url": "http://localhost:4000/create?fileExt=docx&sample=true"
-            }
-        ]
+    "permissions": {
+      "comment": true,
+      "copy": true,
+      "download": true,
+      "edit": true,
+      "print": true,
+      "fillForms": true,
+      "modifyFilter": true,
+      "modifyContentControl": true,
+      "review": true,
+      "chat": true,
+      "commentGroups": {},
+      "protect": true
     },
-    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    "type": "desktop",
-    "width": "100%",
-    "height": "100%",
-    "events": {}
+    "fileType": "docx",
+    "key": "1671695205",
+    "urlUser": "http://localhost:4000/download?fileName=new.docx&userAddress=<user-address>",
+    "title": "new.docx",
+    "url": "http://localhost:4000/download?fileName=new.docx&userAddress=<user-address>",
+    "directUrl": "",
+    "referenceData": {
+      "instanceId": "http://localhost:4000",
+      "fileKey": "{\"userAddress\":\"127.0.0.1\",\"fileName\":\"new.docx\"}"
+    }
+  },
+  "documentType": "word",
+  "editorConfig": {
+    "actionLink": null,
+    "callbackUrl": "http://localhost:4000/track?fileName=new.docx&userAddress=<user-address>",
+    "coEditing": null,
+    "createUrl": "http://localhost:4000/create?fileExt=docx&sample=false",
+    "customization": {
+      "logo": {
+        "image": "",
+        "imageEmbedded": "",
+        "url": "https://www.onlyoffice.com"
+      },
+      "goback": {
+        "url": "http://localhost:4000/"
+      },
+      "autosave": true,
+      "comments": true,
+      "compactHeader": false,
+      "compactToolbar": false,
+      "compatibleFeatures": false,
+      "forcesave": false,
+      "help": true,
+      "hideRightMenu": false,
+      "hideRulers": false,
+      "submitForm": false,
+      "about": true,
+      "feedback": true
+    },
+    "embedded": {
+      "embedUrl": null,
+      "saveUrl": null,
+      "shareUrl": null,
+      "toolbarDocked": null
+    },
+    "lang": "en",
+    "mode": "edit",
+    "user": {
+      "id": "1",
+      "name": "John Smith",
+      "group": ""
+    },
+    "templates": [
+      {
+        "image": "",
+        "title": "Blank",
+        "url": "http://localhost:4000/create?fileExt=docx&sample=false"
+      },
+      {
+        "image": "http://localhost:4000/css/img/file_docx.svg",
+        "title": "With sample content",
+        "url": "http://localhost:4000/create?fileExt=docx&sample=true"
+      }
+    ]
+  },
+  "token": "<your-jwt-token>",
+  "type": "desktop",
+  "width": "100%",
+  "height": "100%",
+  "events": {}
 }
 ```
-- 请求原理: 后端生成配置信息以及使用 onlyOffice提供的secret 密钥将配置信息进行jwt签名, 生成 token一并返回,  页面携带 token 以及文件地址访问 onlyoffice 服务, 借助 onlyoffice 的 api 打开编辑或预览文件
-## 问题
-- 在官方提供的后端spring 例子中, 创建文件无法打开页面问题, 在 chrome 中, 不安全的网站(非 https)内容默认是阻止重定向的, 在 chrome输入`chrome://settings/content`中找到相应网站设置不安全内容设置为允许
-- 打开文件提示文件下载失败: 最主要的问题是documentServer无法访问应用服务后端提供的文件地址, 检查页面返回的editorConfig对象中的url地址ip是否允许documentServer访问
-## springboot 批量获取redis key超时问题
 
-Scan命令是一种比Keys命令更加高效、安全的遍历Redis key的方式,可以减少因为大量 key 集中在一起而导致的阻塞和性能问题。
+- 请求流程：后端组装文档配置并使用 OnlyOffice 的 JWT secret 签名生成 `token` 一并返回，前端携带 `token` 与文件地址调用 OnlyOffice API 完成预览或编辑。
+
+### 常见问题
+
+- 官方 Spring 示例创建文件后无法打开页面：Chrome 默认阻止非 HTTPS 页面的不安全重定向，可在 `chrome://settings/content` 中将目标站点设为允许不安全内容。
+- 打开文件提示下载失败：多为 DocumentServer 容器无法访问后端提供的文件下载地址，检查 `document.url` / `editorConfig.callbackUrl` 对应的 IP 和端口是否对容器网络可达。
+
+## Spring Boot 批量获取 Redis Key 超时问题
+
+`SCAN` 相比 `KEYS` 更加安全高效，可避免一次性遍历海量 Key 导致 Redis 主线程阻塞与客户端超时：
 
 ```java
-// 实例化 RedisTemplate (按实际场景使用template)
+// 实例化 RedisTemplate（按实际场景注入）
 RedisTemplate<String, String> redisTemplate = new RedisTemplate<>();
 redisTemplate.setConnectionFactory(connectionFactory);
 redisTemplate.afterPropertiesSet();
@@ -773,41 +853,30 @@ ScanCursor<String> cursor = (ScanCursor<String>) redisTemplate.executeWithSticky
     return new ScanCursorWrapper(cursor1);
 });
 
-
-
-// 遍历 ScanCursor
+// 遍历 ScanCursor（注意可能出现重复 Key，需做去重处理）
 while (cursor.hasNext()) {
     String key = cursor.next();
     // 对 key 进行操作
-    // 有可能出现重复的key需要去重
-    // ...
 }
 
-/**
-*
-	* redisTemplate
-*/
-public static Set<String> getKeysByPattern(String keyPattern) {  
-	log.info(">>>>>>>>> clean keys");  
-	return redisTemplate.execute((RedisCallback<Set<String>>) connection -> {  
-				Set<String> keys = new HashSet<>();  
-				Cursor<byte[]> cursor = connection.scan(ScanOptions.scanOptions().match(keyPattern+ "  *").count(10000).build());
-				
-				while (cursor.hasNext()) {  
-					keys.add(new String(cursor.next()));  
-				}  
-				cursor.close();  
-				return keys;  
-	});  
+public static Set<String> getKeysByPattern(String keyPattern) {
+    log.info(">>>>>>>>> clean keys");
+    return redisTemplate.execute((RedisCallback<Set<String>>) connection -> {
+        Set<String> keys = new HashSet<>();
+        try (Cursor<byte[]> cursor = connection.scan(
+                ScanOptions.scanOptions().match(keyPattern + "*").count(10000).build())) {
+            while (cursor.hasNext()) {
+                keys.add(new String(cursor.next()));
+            }
+        }
+        return keys;
+    });
 }
-
 ```
 
-首先实例化 RedisTemplate，并设置了它的连接工厂和属性。然后构造了一个 ScanOptions，用于指定 Scan 的参数，包括需要匹配的 key 前缀和每次返回的 key 数量等。接着通过 RedisTemplate 的 executeWithStickyConnection 方法执行 RedisCallback，获取一个 ScanCursor。最后遍历 ScanCursor 并对每个 key 进行操作。
+需要注意 `SCAN` 基于游标迭代，遍历期间若发生键空间扩容或新增 Key，可能存在重复或遗漏，业务上需做好去重与幂等处理。
 
-需要注意的是，Scan 命令的返回结果是一个游标，需要通过循环遍历来获取所有的 key。同时，如果在循环遍历过程中有新的 key 被添加到 Redis 中，也有可能被遗漏。因此，在遍历过程中需要保证数据的一致性和可靠性。
-
-## Maven wrapper 代理地址
+## Maven Wrapper 国内镜像配置
 
 ```properties
 distributionUrl=https://mirrors.huaweicloud.com/repository/maven/org/apache/maven/apache-maven/3.6.3/apache-maven-3.6.3-bin.zip

@@ -1,43 +1,33 @@
 ---
-title: 搭建兼容S3的云存储- Garage的安装和使用
-categories: Deveops
-comments: true
-keywords: deveops,os
+title: 低配服务器自建 S3 存储：Garage 部署与使用
+description: 记录在低配云主机上选择并部署轻量级 S3 兼容对象存储 Garage 的过程、域名配置踩坑及 Web UI / AWS CLI 接入方法。
+pubDate: '2025-12-12T10:20:12.050Z'
+lastModDate: '2025-12-26T16:53:01.081Z'
+category: tech
 tags:
-  - centos
   - linux
   - devops
-description: garage是个轻量的兼容s3的云存储服务, 可以在配置较低的服务器中运行
-pubDate: '2025-12-12T10:20:12.050Z'
-lastModDate: 2025-12-26T16:53:01.081Z
+  - s3
+  - self-hosted
 ---
-# Garage的安装和使用
 
-> **现有的对象存储方案**
+手头有一台配置不高的云主机，想给自己的一些项目搭一套兼容 S3 协议的对象存储。
 
-* Nginx 反向代理静态资源
+动手前把常见方案过了一遍：用 Nginx 反代静态资源缺少标准 S3 接口；云厂商 COS/OSS 省心，但需要操心流量计费与防刷；而自建 MinIO 或 Ceph 对一台低配主机来说又显得过重。对比下来，我最后选了 **Garage**——一个定位轻量、兼容 S3 协议、能在较低配置服务器上稳定运行的开源对象存储。
 
-* NAS 服务
-
-* 云厂商的 COS : 例如腾讯云对象存储或者阿里云
-
-* 自建存储 : minio ceph 等
+这篇文章记录从准备配置文件、通过 `podman-compose` 拉起服务，到用 Web UI 初始化并接入 AWS CLI 的完整过程。
 
 ## 准备工作
 
-* 域名一个
+开始之前只需要三样东西：
 
-* 云主机或云服务器
+- 一个可配泛解析的域名
+- 一台云主机或云服务器
+- 已安装 Docker 或 Podman
 
-* 安装docker或podman
+## 准备核心配置与一个域名坑
 
-## 安装Garage以及 web-ui
-
-首先需要准备一个配置文件 `garage.toml`, 存放位置没有要求
-
-* [Garage configuration](https://garagehq.deuxfleurs.fr/documentation/reference-manual/configuration/#s3_root_domain) garage配置文档
-
-* [Garage web ui](https://github.com/khairul169/garage-webui/blob/main/misc/img/garage-webui.png)  github地址
+部署 Garage 和 Web UI 前，先准备一份 `garage.toml`（存放位置可自定义，关键配置项可参考 [Garage 官方配置文档](https://garagehq.deuxfleurs.fr/documentation/reference-manual/configuration/#s3_root_domain)）：
 
 ```toml
 metadata_dir = "/var/lib/garage/meta"
@@ -48,38 +38,44 @@ replication_factor = 1
 
 rpc_bind_addr = "[::]:3901"
 rpc_public_addr = "localhost:3901"
-rpc_secret = "f1b082015ee1564f71634d2a3985ef7092ba1f6f27d952d98cc964bc2a2a1526"
+rpc_secret = "<replace-with-64-hex-secret>"
 
 [s3_api]
 s3_region = "garage"
 api_bind_addr = "[::]:3900"
-root_domain = ".s3-garage.techwork.cloud" 
+root_domain = ".s3-garage.example.com"
 
 [s3_web]
 bind_addr = "[::]:3902"
-root_domain = ".web-garage.techwork.cloud"
+root_domain = ".web-garage.example.com"
 index = "index.html"
 
 [admin]
 api_bind_addr = "[::]:3903"
-admin_token = "5ac4f2778731704a1f03c1b267fea1ccaa14f61782945cd8960e7492471b327a"
-metrics_token = "a684ce3d9ef9a847e0fb073392f15d91eb42bddec3d09479f844d1074c20544b"
+admin_token = "<replace-with-admin-token>"
+metrics_token = "<replace-with-metrics-token>"
 ```
 
-**注意:**
+这里有一个亲自踩过的配置坑，建议提前注意：
 
-> \[s3\_api]中的 root\_domain属性决定了请求的garage 服务的域名,  garage约定就是以 \<bucket>.s3-garage.example.com形式进行访问的, 例如你有一个名称为test的桶, 那么访问时就会以 test.s3-garage.example.com来进行 (尝试过设置为一级域名无法访问, 必需是s3-garage的二级域名)
+> `[s3_api]` 中的 `root_domain` 决定了后续访问存储桶的域名形式。Garage 约定按 `<bucket>.s3-garage.example.com` 的格式访问——比如新建一个 `test` 桶，访问地址就是 `test.s3-garage.example.com`。我之前试过直接配成一级域名，结果无法访问，**必须使用带前缀的二级域名**。
 
-### 创建工作空间
+另外，上面的 `rpc_secret`、`admin_token` 和 `metrics_token` 请用随机十六进制字符串替换（例如通过 `openssl rand -hex 32` 生成），切勿直接复用示例值或将真实密钥提交到公开仓库。
+
+## 用 Compose 一键启动
+
+为了顺便获得图形化管理界面，我在同一个 `podman-compose.yml` 里把 [garage-webui](https://github.com/khairul169/garage-webui) 也配了进去（Docker Compose 同样适用）。
+
+先创建工作目录：
 
 ```bash
 mkdir -p /podman_data/garage
 ```
 
-### 使用 podman-compose.yml 启动
+再编写编排文件：
 
 ```yaml
-version: 3
+version: '3'
 services:
   # 存储服务
   garage:
@@ -87,10 +83,10 @@ services:
     container_name: garage
     restart: unless-stopped
     ports:
-     - "3900:3900"   ## s3 api
-     - "3901:3901"   ## rpc
-     - "3902:3902"   ## s3 web
-     - "3903:3903"   ## admin api and '/metrics' for prometheus
+      - '3900:3900' # S3 API
+      - '3901:3901' # RPC
+      - '3902:3902' # S3 Web
+      - '3903:3903' # Admin API & '/metrics' for Prometheus
     volumes:
       - ./garage/garage.toml:/etc/garage.toml
       - ./garage/meta:/var/lib/garage/meta
@@ -99,86 +95,77 @@ services:
       - TZ=Asia/Shanghai
     networks:
       - techwork_net
-  # garage ui界面
+
+  # Garage UI 界面
   webui:
     image: khairul169/garage-webui:latest
     container_name: garage-webui
     restart: unless-stopped
     ports:
-      - "3909:3909"
+      - '3909:3909'
     volumes:
       - ./garage/garage.toml:/etc/garage.toml:ro
     environment:
-      API_BASE_URL: "http://garage:3903"
-      S3_ENDPOINT_URL: "http://garage:3900"
+      API_BASE_URL: 'http://garage:3903'
+      S3_ENDPOINT_URL: 'http://garage:3900'
     networks:
       - techwork_net
+
 networks:
   techwork_net:
     driver: bridge
 ```
 
-以上启动就可以在浏览器访问http://ip:3909访问了
+启动服务后，在浏览器访问 `http://<你的服务器IP>:3909` 即可进入控制台。
 
-### Garage 使用
+## 用 Web UI 完成初始化
 
-* webui的功能其实就是将garage命令简化成页面操作了, 你可以使用garage 命令进行操作.&#x20;
+Web UI 本质上是把 Garage 的命令行操作简化成了页面点击（如果不装 UI，也完全可以用 `garage` CLI 完成）。首次进入后按以下四步操作即可：
 
-#### 关联节点
+### 关联节点
 
 ![](./image.png)
 
 ![](./image-1.png)
 
-#### 创建key
+### 创建 Key
 
 ![](./image-2.png)
 
-#### 创建bucket
+### 创建 Bucket
 
 ![](./image-3.png)
 
-#### 授权
+### 授权读写
 
 ![](./image-4.png)
 
+## 接入 AWS CLI 客户端
 
+由于 Garage 兼容 S3 协议，支持 S3 的客户端工具（比如 MinIO Client 或 Amazon S3 Client）都可以直接对接。这里以安装和配置 AWS CLI v2 为例：
 
-#### 相关工具
-
-Garage 兼容s3,  例如使用一些支持s3的客户端工具: minio clicent,  amazon s3 client
-
-##### 安装aws client
-
-````bash
 ```bash
 curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
 sudo yum install unzip
 unzip awscliv2.zip
 sudo ./aws/install
+```
 
-# config client
-aws configure
+接着可以通过 `aws configure` 交互式配置，注意两处参数：
 
-# userprofile
-vim ~/.awsrc
-### add content for .awsrc
-export AWS_ACCESS_KEY_ID=     # put your Key ID here
-export AWS_SECRET_ACCESS_KEY=  # put your Secret key here
-export AWS_DEFAULT_REGION='garage'
-export AWS_ENDPOINT_URL='http://localhost:3900' #替换为你的Garage实际IP和端口
+- **AWS Access Key ID / Secret Access Key**：填入上面在 Garage 中生成的 `Key ID` 与 `Secret key`
+- **Default region name**：必须填 `garage`（与配置保持一致）
+- **Default output format**：推荐填 `json`，方便脚本解析输出
 
-source .awsrc
-````
+配置会保存在 `~/.aws/credentials` 和 `~/.aws/config` 中。如果同时要管理多个环境，也可以把环境变量写进独立的 `~/.awsrc`，用时执行 `source ~/.awsrc`：
 
-配置 `aws configure`命令时 按照提示输入以下信息：
+```bash
+export AWS_ACCESS_KEY_ID="<put-your-key-id>"
+export AWS_SECRET_ACCESS_KEY="<put-your-secret-key>"
+export AWS_DEFAULT_REGION="garage"
+export AWS_ENDPOINT_URL="http://localhost:3900" # 替换为你的 Garage 实际地址和端口
+```
 
-* **`AWS Access Key ID [None]:`** Garage 生成的 `Key ID`。
+## 小结
 
-* **`AWS Secret Access Key [None]:`**  Garage 生成的`Secret key`。
-
-* **`Default region name [None]:`**  `garage` 约定是这个
-
-* **`Default output format [None]:`** 推荐输入 `json`，这样输出会是结构化的 JSON 格式。
-
-	配置信息会存储在 `~/.aws/credentials` 和 `~/.aws/config` 文件中
+用 `podman-compose` 把 Garage 本体与 `garage-webui` 一起跑起来之后，在低配云主机上就能得到一套标准、好管理的对象存储服务：网页端初始化节点和权限，客户端侧直接沿用熟悉的 AWS CLI 或其他 S3 SDK，唯一要提前避开的坑就是 `root_domain` 必须使用带前缀的二级域名。如果你也需要一套轻量自建 S3 方案，这套配置可以直接作为起点。
