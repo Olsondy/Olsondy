@@ -7,7 +7,7 @@ sourceUrl: https://olsond.me/post/2026/agent-temperature-content-collapse
 draftMediaId: eKdwei2ZcDKBa-XiCDKKJ94mJ1aTz045Gdi5Uz0YkiIH1WJIm9XzueTdJhO6Qwur
 thumbMediaId: eKdwei2ZcDKBa-XiCDKKJxIDehBFzzOQm42UNyL4cLJ-6BpVUu2xGE8JkBwueFBc
 coverHash: defde8e5f7a3
-lastSentAt: 2026-12-24T08:52:24.776Z
+lastSentAt: 2026-12-24T09:19:28.532Z
 ---
 
 最近在做一个背单词应用的内容生成链路：给定一本词表（下文叫"词本"），Agent 为每个词各生成一篇阅读短文，再配一组题目。
@@ -112,5 +112,3 @@ GPT 系列坍缩明显，Gemini 基本没有。
 - 批量独立调用时，先比较各次调用的 Prompt 到底有多少差异。
 - 多样性由代码按稳定的种子分配，重试才可复现、可审计。
 - 质量检查放进生成过程，别等整批做完。
-
-这篇的博客版本在「阅读原文」。
