@@ -20,6 +20,12 @@ export const UI: Ui = {
       text: 'Blog',
     },
     {
+      path: '/shorts',
+      title: 'Shorts',
+      displayMode: 'alwaysText',
+      text: 'Shorts',
+    },
+    {
       path: '/projects',
       title: 'Projects',
       displayMode: 'alwaysText',
@@ -32,17 +38,11 @@ export const UI: Ui = {
       title: 'Olsond on GitHub',
       displayMode: 'alwaysIcon',
       icon: 'i-uil-github-alt',
-    }
+    },
   ],
   navBarLayout: {
     left: [],
-    right: [
-      'internalNavs',
-      'hr',
-      'searchButton',
-      'themeButton',
-      'rssLink',
-    ],
+    right: ['internalNavs', 'hr', 'searchButton', 'themeButton', 'rssLink'],
     mergeOnMobile: true,
   },
   tabbedLayoutTabs: [],
@@ -77,8 +77,18 @@ export const UI: Ui = {
   },
   blogCategories: [
     { title: '技术', path: '/post', id: 'tech', categoryId: 'tech' },
-    { title: '生活', path: '/post/category/life', id: 'life', categoryId: 'life' },
-    { title: '随笔', path: '/post/category/essay', id: 'essay', categoryId: 'essay' },
+    {
+      title: '生活',
+      path: '/post/category/life',
+      id: 'life',
+      categoryId: 'life',
+    },
+    {
+      title: '随笔',
+      path: '/post/category/essay',
+      id: 'essay',
+      categoryId: 'essay',
+    },
   ],
 }
 

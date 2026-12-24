@@ -31,3 +31,6 @@ pnpm-debug.log*
 
 # local archive
 .local
+
+# wechat preview output
+_wechat*.html
